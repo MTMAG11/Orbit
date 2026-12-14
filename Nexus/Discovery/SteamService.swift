@@ -88,6 +88,15 @@ struct SteamService: Sendable {
         }
     }
 
+    /// The account that signed in last, as a folder name under `userdata`.
+    func signedInAccount() -> String? {
+        let users = VDF(contentsOf: root.appending(path: "config/loginusers.vdf"))?["users"] ?? VDF()
+        let latest = users.children.max { a, b in
+            (a.value.string("Timestamp").flatMap(Double.init) ?? 0) < (b.value.string("Timestamp").flatMap(Double.init) ?? 0)
+        }
+        return latest.flatMap { UInt64($0.key) }.map { String($0 & 0xFFFF_FFFF) }
+    }
+
     /// Totals are stored per account, in minutes. Manifests do not carry them.
     func playtime(account: String) -> [Int: (seconds: TimeInterval, lastPlayed: Date?)] {
         let file = root.appending(path: "userdata/\(account)/config/localconfig.vdf")

@@ -218,19 +218,22 @@ final class GameLibraryManager {
     /// Replaces any earlier import of the same game. Time Nexus tracked itself is subtracted,
     /// because the platform's total includes it.
     func importPlaytime(_ source: ImportSource, profileID: UUID) {
-        let previous = log.adjustments.first { $0.source?.platform == source.platform && $0.source?.externalID == source.externalID }
+        let identity = PlaytimeIdentity.imported(source)
+        func isSame(_ adjustment: TimeAdjustment) -> Bool {
+            adjustment.sessionID == nil && adjustment.source.map(PlaytimeIdentity.imported) == identity
+        }
+        // One total per game: importing another account's replaces it.
+        let previous = log.adjustments.first(where: isSame)
         var source = source
         if let old = previous?.source, old.account == source.account {
             source.totalSeconds = max(source.totalSeconds, old.totalSeconds)
             source.lastPlayed = [source.lastPlayed, old.lastPlayed].compactMap { $0 }.max()
         }
-        let target = entry(profileID)?.profile.target
-        let same = Set(entries.filter { $0.profile.target == target }.map(\.id)).union([profileID])
-        let tracked = log.sessions.filter { same.contains($0.profileID) }.reduce(0) { $0 + log.effectiveDuration(of: $1) }
+        let tracked = PlaytimeIdentity.tracked(source, profileID: profileID, games: games, log: log)
         let seconds = max(0, source.totalSeconds - tracked)
 
         updateLog { log in
-            log.adjustments.removeAll { $0.source?.platform == source.platform && $0.source?.externalID == source.externalID }
+            log.adjustments.removeAll(where: isSame)
             guard source.totalSeconds > 0 || source.lastPlayed != nil else { return }
             log.adjustments.append(TimeAdjustment(
                 id: previous?.id ?? UUID(), profileID: profileID, seconds: seconds, date: previous?.date ?? .now,
@@ -266,7 +269,7 @@ final class GameLibraryManager {
     func refreshImportedPlaytime(_ current: [ImportSource]) {
         for source in current {
             let existing = log.adjustments.first {
-                $0.source?.platform == source.platform && $0.source?.externalID == source.externalID && $0.source?.account == source.account
+                $0.source.map(PlaytimeIdentity.imported) == PlaytimeIdentity.imported(source) && $0.source?.account == source.account
             }
             guard let existing, let old = existing.source,
                   source.totalSeconds > old.totalSeconds || (source.lastPlayed ?? .distantPast) > (old.lastPlayed ?? .distantPast)

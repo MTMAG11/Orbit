@@ -143,6 +143,10 @@ struct PlaySession: Codable, Identifiable, Hashable, Sendable {
     var excludedSeconds: TimeInterval = 0
     var processes: [ProcessIdentity] = []
     var endReason: SessionEndReason?
+    /// The platform's game, so that a changed or removed profile still counts once.
+    var identity: String?
+    /// The Steam account signed in at the time.
+    var account: String?
 
     var duration: TimeInterval {
         max(0, (end ?? lastHeartbeat).timeIntervalSince(start) - excludedSeconds)
@@ -188,6 +192,8 @@ struct PendingLaunch: Codable, Equatable, Sendable {
     var matchArgument: String?
     /// Set when another app starts the game, which may take a while.
     var appearBy: Date?
+    var identity: String?
+    var account: String?
 }
 
 struct SessionLog: Codable, Equatable, Sendable {

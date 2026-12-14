@@ -17,6 +17,7 @@ final class SessionManager {
 
     private let library: GameLibraryManager
     private let processes: @Sendable () -> [ProcessSnapshot]
+    private let steamAccount: () -> String?
     @ObservationIgnored private var tracker: GameTracker?
     @ObservationIgnored private var watchers: [Int32: any DispatchSourceProcess] = [:]
     @ObservationIgnored private var scanTask: Task<Void, Never>?
@@ -26,8 +27,10 @@ final class SessionManager {
     @ObservationIgnored private var hasPlayed = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
-    init(library: GameLibraryManager, processes: @escaping @Sendable () -> [ProcessSnapshot] = { ProcessTable.snapshot() }) {
+    init(library: GameLibraryManager, processes: @escaping @Sendable () -> [ProcessSnapshot] = { ProcessTable.snapshot() },
+         steamAccount: @escaping () -> String? = { SteamService().signedInAccount() }) {
         self.library = library
+        self.steamAccount = steamAccount
         self.processes = processes
         let center = NSWorkspace.shared.notificationCenter
         observers = [
@@ -62,7 +65,9 @@ final class SessionManager {
             gameID: entry.game.id, profileID: entry.id, title: entry.title, profileName: entry.profile.name,
             launchDate: launchDate, bundlePath: game.bundlePath, engineName: game.engineName,
             processes: root.map { [$0] } ?? [],
-            matchArgument: game.matchArgument, appearBy: game.appearBy
+            matchArgument: game.matchArgument, appearBy: game.appearBy,
+            identity: PlaytimeIdentity.of(entry.profile, in: entry.game),
+            account: entry.profile.platform == .steam ? steamAccount() : nil
         )
         library.updateLog { $0.pending = pending }
         hasPlayed = false
@@ -175,7 +180,8 @@ final class SessionManager {
             gameID: pending.gameID, profileID: pending.profileID,
             titleSnapshot: pending.title, profileSnapshot: pending.profileName,
             start: min(max(started, pending.launchDate), now), lastHeartbeat: now,
-            processes: processes.map(\.identity)
+            processes: processes.map(\.identity),
+            identity: pending.identity, account: pending.account
         )
         library.updateLog { $0.sessions.append(session) }
         activeSessionID = session.id

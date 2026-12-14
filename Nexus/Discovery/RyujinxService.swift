@@ -71,19 +71,49 @@ struct RyujinxService: Sendable {
         return (match.1.flatMap { Double($0) } ?? 0) * 86400 + hours * 3600 + minutes * 60 + seconds
     }
 
+    /// Ryujinx has written ISO dates, with and without a zone, and older US-style text.
     static func date(_ text: String) -> Date? {
-        // Seven fraction digits are more than the ISO parser accepts.
-        let trimmed = text.replacing(/\.\d+/, with: "")
-        return try? Date(trimmed, strategy: .iso8601)
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        // Seven fraction digits are more than the parsers accept.
+        let whole = trimmed.replacing(/(:\d{2})\.\d+/) { String($0.output.1) }
+        if let date = try? Date(whole, strategy: .iso8601) { return date }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "M/d/yyyy h:mm:ss a", "M/d/yyyy HH:mm:ss"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: whole) { return date }
+        }
+        return nil
+    }
+
+    /// A total from a number of seconds, numeric text or a time span. Nil if it makes no sense.
+    static func playtime(_ value: Any?) -> TimeInterval? {
+        let seconds: TimeInterval?
+        switch value {
+        case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID():
+            seconds = number.doubleValue
+        case let text as String:
+            seconds = self.seconds(timeSpan: text) ?? Double(text)
+        default:
+            seconds = nil
+        }
+        // A century is more than any real total.
+        guard let seconds, seconds.isFinite, seconds >= 0, seconds < 3_153_600_000 else { return nil }
+        return seconds
     }
 
     static func record(titleID: String, metadata data: Data) -> RyujinxRecord? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        // Current versions write a time span; older ones wrote seconds.
-        let seconds = (json["timespan_played"] as? String).flatMap(Self.seconds(timeSpan:))
-            ?? (json["time_played"] as? Double) ?? 0
-        let played = (json["last_played_utc"] as? String ?? json["last_played"] as? String).flatMap(Self.date)
-        return RyujinxRecord(titleID: titleID.uppercased(), name: json["title"] as? String ?? "", seconds: seconds, lastPlayed: played)
+        // Keys differ between versions in case and underscores.
+        var fields: [String: Any] = [:]
+        for (key, value) in json { fields[key.lowercased().replacingOccurrences(of: "_", with: "")] = value }
+
+        // A newer file can keep a zero span beside an older total, so the larger one wins.
+        let seconds = ["timespanplayed", "timeplayed"].compactMap { playtime(fields[$0]) }.max() ?? 0
+        let played = ["lastplayedutc", "lastplayed"].lazy.compactMap { (fields[$0] as? String).flatMap(date) }.first
+        return RyujinxRecord(titleID: titleID.uppercased(), name: fields["title"] as? String ?? "", seconds: seconds, lastPlayed: played)
     }
 
     /// Keyed by upper-case title ID.

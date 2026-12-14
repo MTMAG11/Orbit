@@ -87,6 +87,12 @@ struct GameTracker: Sendable {
         self.known = known
     }
 
+    /// Matched narrowly: plenty of games have "crash" in their names.
+    static func isCrashReporter(_ name: String) -> Bool {
+        let plain = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        return ["crashhandler", "crashpad", "crashreport", "crashsender"].contains(where: plain.contains)
+    }
+
     mutating func update(_ processes: [ProcessSnapshot]) -> Status {
         // PID and start time together, so a reused PID is not mistaken for the game.
         let identities = Dictionary(known.map { ($0.pid, $0.startTime) }, uniquingKeysWith: { first, _ in first })
@@ -125,7 +131,7 @@ struct GameTracker: Sendable {
         let game = alive.values.filter { process in
             let name = URL(filePath: process.path).lastPathComponent
             // Crash reporters outlive the games they watch.
-            if startedElsewhere && name.lowercased().contains("crash") { return false }
+            if startedElsewhere && Self.isCrashReporter(name) { return false }
             return engineName.map { name == $0 } ?? true
         }
         return Status(anyAlive: !alive.isEmpty, game: Array(game))
