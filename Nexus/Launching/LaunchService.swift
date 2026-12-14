@@ -135,7 +135,8 @@ struct LaunchService {
                 throw LaunchError.system(error.localizedDescription)
             }
             return LaunchedGame(pid: process.processIdentifier, bundlePath: bottle, engineName: nil,
-                                matchArgument: URL(filePath: executable).lastPathComponent,
+                                matchArgument: profile.processName.flatMap { $0.isEmpty ? nil : $0 }
+                                    ?? URL(filePath: executable).lastPathComponent,
                                 appearBy: .now.addingTimeInterval(Self.startupAllowance))
         }
 

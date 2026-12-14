@@ -63,6 +63,16 @@ struct DiscoverView: View {
                 .disabled(selected.isEmpty)
                 FocusButton("Scan Again", id: "rescan", symbol: "arrow.clockwise") { Task { await scan() } }
                 FocusButton("Add Folder…", id: "add-folder", symbol: "folder.badge.plus") { addFolder() }
+                FocusButton(library.settings.includeAllApps ? "Hide Other Apps" : "Show Other Apps", id: "all-apps",
+                            symbol: "square.grid.3x3") {
+                    library.updateSettings { $0.includeAllApps.toggle() }
+                    Task { await scan() }
+                }
+            }
+            if library.settings.includeAllApps {
+                Text("Apps with no sign of being games are listed too, unticked.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
             if accounts.count > 1 {
                 SettingRow(id: "steam-account", title: "Steam account for playtime",

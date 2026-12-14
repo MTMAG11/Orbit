@@ -192,6 +192,11 @@ struct EditorSheet: View {
                         PathField(label: "Bottle folder", path: $draft.bottlePath, types: [.folder], folders: true)
                         PathField(label: "Program (.exe)", path: $draft.programPath,
                                   types: [UTType(filenameExtension: "exe")].compactMap { $0 })
+                        TextField("Game process, if different", text: processName, prompt: Text("Game.exe"))
+                        Text("Only this program is timed. If the one above is a launcher, enter the game's .exe name. "
+                             + "CrossOver support has not been tested against a real installation.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     ForEach(draft.missingPaths, id: \.self) { path in
                         Label("Not found: \(path)", systemImage: "exclamationmark.triangle.fill")
@@ -255,6 +260,15 @@ struct EditorSheet: View {
         } set: { id in
             draft.game = library.games.first { $0.id == id } ?? Game(title: "")
             artworkForAllProfiles = id == nil
+        }
+    }
+
+    private var processName: Binding<String> {
+        Binding {
+            draft.profile.processName ?? ""
+        } set: {
+            let value = $0.trimmingCharacters(in: .whitespaces)
+            draft.profile.processName = value.isEmpty ? nil : value
         }
     }
 

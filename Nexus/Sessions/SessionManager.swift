@@ -208,7 +208,8 @@ final class SessionManager {
         let lifetime = now.timeIntervalSince(pending.launchDate)
         if pending.appearBy != nil {
             if !hasPlayed {
-                library.notices.append("Nexus did not see \(pending.title) start, so no playtime was recorded.")
+                let hint = pending.matchArgument.map { " It was looking for \($0); if the game runs as another program, set it under Edit." } ?? ""
+                library.notices.append("Nexus did not see \(pending.title) start, so no playtime was recorded.\(hint)")
             }
         } else if !hasPlayed && lifetime < 4 {
             library.notices.append("\(pending.title) quit right after starting. No playtime was recorded.")

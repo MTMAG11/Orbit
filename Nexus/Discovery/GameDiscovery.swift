@@ -34,12 +34,14 @@ struct DiscoveryPaths: Sendable {
     var appFolders: [URL] = [URL(filePath: "/Applications"), URL.homeDirectory.appending(path: "Applications")]
     /// Folders the user added; every app in them is offered.
     var extraFolders: [URL] = []
+    var includeAllApps = false
 
     init(settings: AppSettings) {
         ryujinxApp = settings.ryujinxAppPath
         ryujinxData = settings.ryujinxDataPath.map { URL(filePath: $0) }
             ?? RyujinxService.defaultDataFolder(appPath: settings.ryujinxAppPath)
         extraFolders = settings.appFolders.map { URL(filePath: $0) }
+        includeAllApps = settings.includeAllApps
     }
 }
 
@@ -160,41 +162,22 @@ enum GameDiscovery {
         }
     }
 
-    /// Steam puts small launcher apps in ~/Applications; they are the Steam games again.
-    static func isSteamShortcut(_ app: URL) -> Bool {
-        guard let script = try? String(contentsOf: app.appending(path: "Contents/MacOS/run.sh"), encoding: .utf8) else { return false }
-        return script.contains("steam://run")
-    }
-
-    static func macApps(folders: [URL], extraFolders: [URL], excluding: String) -> [Candidate] {
-        let skipped: Set = ["com.valvesoftware.steam", "org.ryujinx.Ryujinx", "local.nexus.app", "com.codeweavers.CrossOver"]
-        var result: [Candidate] = []
-        var seen = Set<String>()
-        for (folder, takeAll) in extraFolders.map({ ($0, true) }) + folders.map({ ($0, false) }) {
-            guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) else { continue }
-            for case let url as URL in items {
-                if items.level >= 3 { items.skipDescendants() }
-                guard url.pathExtension == "app" else { continue }
-                items.skipDescendants()
-                let path = url.path
-                guard !path.hasPrefix(excluding + "/"), !isSteamShortcut(url), seen.insert(path).inserted else { continue }
-                let info = NxnativeService.info(appPath: path)
-                let bundleID = info["CFBundleIdentifier"] as? String ?? ""
-                let category = info["LSApplicationCategoryType"] as? String ?? ""
-                guard !skipped.contains(bundleID), takeAll || category.hasSuffix("games") else { continue }
-                let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String ?? url.deletingPathExtension().lastPathComponent
-                result.append(Candidate(platform: .mac, gameTitle: name, profileName: "Mac", target: .appBundle(path: path)))
-            }
+    static func macApps(_ scanner: MacAppScanner) -> [Candidate] {
+        scanner.scan().map { app in
+            var candidate = Candidate(platform: .mac, gameTitle: app.name, profileName: "Mac", target: .appBundle(path: app.path))
+            candidate.note = app.reason
+            return candidate
         }
-        return result.sorted { $0.gameTitle.localizedStandardCompare($1.gameTitle) == .orderedAscending }
     }
 
     static func crossOver(_ service: CrossOverService) -> [Candidate] {
         service.bottles().flatMap { bottle in
-            service.executables(bottle: bottle).map { exe in
+            service.programs(bottle: bottle).map { program in
+                let exe = program.url
                 var candidate = Candidate(platform: .crossover, gameTitle: exe.deletingPathExtension().lastPathComponent,
                                           profileName: "CrossOver", target: .crossover(bottlePath: bottle.path, executable: exe.path))
                 candidate.note = "Bottle: \(bottle.lastPathComponent)"
+                    + (program.isLauncher ? " · looks like a launcher; set the game's process after importing" : "")
                 return candidate
             }
         }
@@ -204,7 +187,8 @@ enum GameDiscovery {
         let all = nxnative(paths.nxnative)
             + ryujinx(RyujinxService(dataFolder: paths.ryujinxData), appPath: paths.ryujinxApp)
             + steam(paths.steam, account: steamAccount)
-            + macApps(folders: paths.appFolders, extraFolders: paths.extraFolders, excluding: paths.nxnative.root.path)
+            + macApps(MacAppScanner(folders: paths.appFolders, extraFolders: paths.extraFolders,
+                                    includeEverything: paths.includeAllApps, excluding: paths.nxnative.root.path))
             + crossOver(paths.crossOver)
         return merged(all)
     }

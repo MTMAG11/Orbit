@@ -106,7 +106,7 @@ struct GameTracker: Sendable {
         if let matchArgument {
             for process in processes where alive[process.pid] == nil && process.start >= launchDate.addingTimeInterval(-2) {
                 let script = ["perl", "sh", "bash"].contains(URL(filePath: process.path).lastPathComponent)
-                if !script && arguments(process.pid).contains(where: { $0.lowercased().hasSuffix(matchArgument) }) {
+                if !script && CrossOverService.runs(matchArgument, arguments: arguments(process.pid)) {
                     alive[process.pid] = process
                 }
             }

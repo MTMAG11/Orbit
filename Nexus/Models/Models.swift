@@ -60,6 +60,8 @@ struct LaunchProfile: Codable, Identifiable, Hashable, Sendable {
     var archivedAt: Date?
     var addedAt: Date?
     var isFavorite: Bool?
+    /// For CrossOver: the program to time, when it is not the one launched.
+    var processName: String?
 
     var platform: Platform {
         switch target {
@@ -320,6 +322,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var ryujinxDataPath: String?
     var ryujinxAppPath = LaunchTarget.defaultRyujinxPath
     var appFolders: [String] = []
+    var includeAllApps = false
     var steamAccount: String?
     var autoFetchArtwork = true
 
@@ -345,6 +348,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         ryujinxDataPath = try? values.decodeIfPresent(String.self, forKey: .ryujinxDataPath)
         ryujinxAppPath = read(.ryujinxAppPath, ryujinxAppPath)
         appFolders = read(.appFolders, appFolders)
+        includeAllApps = read(.includeAllApps, includeAllApps)
         steamAccount = try? values.decodeIfPresent(String.self, forKey: .steamAccount)
         autoFetchArtwork = read(.autoFetchArtwork, autoFetchArtwork)
     }
