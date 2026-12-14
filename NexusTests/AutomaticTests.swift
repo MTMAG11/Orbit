@@ -163,8 +163,10 @@ final class AutomaticTests: XCTestCase {
     func testTimeInAnotherAppIsNotCounted() {
         let (sessions, profile, process, box) = running()
         run(sessions, [process], from: 3, to: 100)
+        XCTAssertFalse(sessions.isAway)
         box.value.frontmost = 99
         run(sessions, [process], from: 101, to: 400)
+        XCTAssertTrue(sessions.isAway)
         box.value.frontmost = 5
         run(sessions, [process], from: 401, to: 500)
         sessions.apply([], now: t0 + 500)

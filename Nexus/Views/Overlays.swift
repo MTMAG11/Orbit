@@ -93,7 +93,9 @@ struct NowPlayingView: View {
                         .font(.system(size: 52, weight: .semibold))
                         .monospacedDigit()
                 }
-                Text("Playing. Time is being recorded.").foregroundStyle(.secondary)
+                Text(model.sessions.isAway ? "Clock stopped: the game isn't in front. It carries on when you go back."
+                                           : "Playing. Time is being recorded.")
+                    .foregroundStyle(.secondary)
             case .waiting:
                 ProgressView()
                 Text(pending?.engineName != nil

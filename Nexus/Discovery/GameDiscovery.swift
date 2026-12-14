@@ -11,6 +11,8 @@ struct Candidate: Identifiable, Sendable {
     var isModded = false
     var playtime: ImportSource?
     var note: String?
+    /// Listed for the user to tick, not ticked for them.
+    var isOptional = false
     /// Why it cannot be imported.
     var problem: String?
 
@@ -158,7 +160,10 @@ enum GameDiscovery {
                                                   totalSeconds: total?.seconds ?? 0, lastPlayed: played)
             }
             if !game.isInstalled {
-                candidate.note = game.isMacCompatible ? "Not installed" : "Not installed · no Mac version found"
+                // Never played and not installed is offered, but left for the user to tick.
+                candidate.isOptional = (total?.seconds ?? 0) == 0
+                candidate.note = (game.isMacCompatible ? "Not installed" : "Not installed · no Mac version found")
+                    + (candidate.isOptional ? " · never played" : "")
             } else if !game.isMacCompatible {
                 candidate.note = "No Mac app in its folder"
             }

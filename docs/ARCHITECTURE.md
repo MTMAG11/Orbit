@@ -61,7 +61,7 @@ Ryujinx metadata is read from `timespan_played`, `time_played` or `TimePlayed` a
 
 ## Steam and CrossOver
 
-Steam games are opened with `steam://run/<id>`. Only processes running from the game's install folder count. Nexus waits up to five minutes for one, and allows ten seconds for a launcher to hand over.
+Steam games are opened with `steam://run/<id>` without bringing Steam forward, starting it silently if it is closed. Games not installed are listed from the account's playtime and from the artwork Steam caches for its library. Only processes running from the game's install folder count. Nexus waits up to five minutes for one, and allows ten seconds for a launcher to hand over.
 
 CrossOver programs are started with its `wine` tool. The process timed is the one whose first `.exe` argument is the game, or the name set on the profile. Wine's own processes and wrappers that only mention the game do not count. Installers, uninstallers and helpers are left out of discovery, and launchers are marked.
 

@@ -80,6 +80,24 @@ struct LaunchService {
         return SteamService().installFolder(appID: appID)
     }
 
+    /// Steam still has to run, but its windows are kept out of the way.
+    static func startInBackground(_ appID: Int) async throws {
+        let workspace = NSWorkspace.shared
+        guard let steam = workspace.urlForApplication(toOpen: steamURL(appID)) else { throw LaunchError.missingSteam }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").first
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.hides = running == nil
+        // Only read when Steam is starting: go to the menu bar without opening its window.
+        configuration.arguments = ["-silent"]
+        do {
+            _ = try await workspace.open([steamURL(appID)], withApplicationAt: steam, configuration: configuration)
+        } catch {
+            throw LaunchError.system(error.localizedDescription)
+        }
+        running?.hide()
+    }
+
     static func steamInstallURL(_ appID: Int) -> URL { URL(string: "steam://install/\(appID)")! }
 
     static func steamURL(_ appID: Int) -> URL { URL(string: "steam://run/\(appID)")! }
@@ -116,7 +134,7 @@ struct LaunchService {
             configuration.arguments = [rom]
         case .steam(let id, let install):
             // Steam itself is never tracked; only processes running from the game's folder are.
-            guard NSWorkspace.shared.open(Self.steamURL(id)) else { throw LaunchError.missingSteam }
+            try await Self.startInBackground(id)
             let folder = Self.steamFolder(appID: id, stored: install) ?? install
             return LaunchedGame(pid: 0, bundlePath: folder, engineName: nil,
                                 appearBy: .now.addingTimeInterval(Self.startupAllowance))

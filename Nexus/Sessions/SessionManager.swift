@@ -15,6 +15,8 @@ final class SessionManager {
     private(set) var phase = Phase.idle
     private(set) var activeSessionID: UUID?
 
+    /// The clock is stopped because nobody is at the game.
+    private(set) var isAway = false
     /// Time away that has not been written to the session yet.
     private(set) var unsavedIdle: TimeInterval = 0
     /// Who is at the Mac. Without it every second of a running game counts.
@@ -145,6 +147,7 @@ final class SessionManager {
            !processes.contains(where: { $0.pid == front }) {
             since = min(since ?? lastTick, lastTick)
         }
+        if isAway != (since != nil) { isAway = since != nil }
         guard let since else { return }
         let from = max(since, excludedUpTo, session.start)
         if now > from { unsavedIdle += now.timeIntervalSince(from) }
@@ -273,6 +276,7 @@ final class SessionManager {
         )
         library.updateLog { $0.sessions.append(session) }
         activeSessionID = session.id
+        isAway = false
         hasPlayed = true
         phase = .playing
     }

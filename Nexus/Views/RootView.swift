@@ -47,8 +47,8 @@ struct RootView: View {
         .tint(Theme.accent)
         .onChange(of: library.notices.count) { model.syncFocus() }
         .onChange(of: model.sessions.phase) { _, phase in
-            // The "now playing" card goes away with the game.
-            if phase == .idle && model.overlay == .nowPlaying { model.overlay = nil }
+            // The card is only in the way once the game has started, and means nothing after it.
+            if phase != .waiting && model.overlay == .nowPlaying { model.overlay = nil }
             model.syncFocus()
         }
         .sheet(item: $model.editor) { request in

@@ -62,10 +62,15 @@ struct SteamService: Sendable {
     func playedGames(account: String, excluding installed: Set<Int>) -> [SteamGame] {
         guard let data = try? Data(contentsOf: root.appending(path: "appcache/appinfo.vdf")) else { return [] }
         let info = SteamAppInfoReader.read(data)
-        return playtime(account: account).compactMap { id, total -> SteamGame? in
-            guard !installed.contains(id), total.seconds > 0, let app = info[id], app.isGame else { return nil }
+        let totals = playtime(account: account)
+        let played = Set(totals.filter { $0.value.seconds > 0 }.keys)
+        // Steam keeps artwork for what is in the library, which covers games never played.
+        let cached = (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: "appcache/librarycache").path)) ?? []
+        let owned = Set(cached.compactMap { Int($0) }).filter { info[$0]?.type.lowercased() == "game" }
+        return played.union(owned).compactMap { id -> SteamGame? in
+            guard !installed.contains(id), let app = info[id], app.isGame else { return nil }
             return SteamGame(appID: id, name: app.name, installPath: "", isInstalled: false,
-                             isMacCompatible: app.runsOnMac, lastPlayed: total.lastPlayed)
+                             isMacCompatible: app.runsOnMac, lastPlayed: totals[id]?.lastPlayed)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

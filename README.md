@@ -46,7 +46,7 @@ A game can be in any number of collections. Platform filters, search and sorting
 
 ### Common things
 
-- **Find installed games:** **Find Games** (⇧⌘F). Imports playtime from Ryujinx and Steam too. Missing a Mac game? **Show Other Apps** lists the rest, unticked, or use **Add Folder…**.
+- **Find installed games:** **Find Games** (⇧⌘F). Imports playtime from Ryujinx and Steam too. Steam games come from the Steam app's own files on this Mac, so there is nothing to sign in to in Nexus; unplayed ones are listed unticked. Missing a Mac game? **Show Other Apps** lists the rest, unticked, or use **Add Folder…**.
 - **Add a game by hand:** **Add Game** (⌘N). Mac app, Ryujinx ROM, Steam app or CrossOver program. Needs keyboard and mouse.
 - **Add a mod:** open the game's details, **Add Profile…**, then add its environment variables.
 - **Cover art:** fetched automatically, from Steam for Steam games and Nintendo's site for Switch games. Change it with **Artwork…**. A SteamGridDB key in Settings adds more choices.

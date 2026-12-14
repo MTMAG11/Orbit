@@ -186,12 +186,12 @@ struct DiscoverView: View {
             }
         }.value
         found = result
-        // Ordinary finds start ticked. Mods, Mac apps and Windows programs are left to the user.
+        // Ordinary finds start ticked. Mods, Mac apps, Windows programs and unplayed games are left to the user.
         chosen = Set(rows.filter { row in
             guard row.canImport else { return false }
             if case .removed = row.status { return false }
             if case .inLibrary = row.status { return true }
-            return !row.candidate.isModded && row.candidate.platform != .mac && row.candidate.platform != .crossover
+            return !row.candidate.isModded && !row.candidate.isOptional && row.candidate.platform != .mac && row.candidate.platform != .crossover
         }.map(\.id))
         model.focus.ensureFocus()
     }
