@@ -17,6 +17,7 @@ struct NexusApp: App {
                     delegate.model = model
                     model.startInput()
                     model.recoverInterruptedRestore()
+                    model.sessions.watchForGames()
                     model.refreshImportedPlaytime()
                     model.fetchMissingArtwork()
                 }
@@ -44,9 +45,9 @@ struct NexusApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
 
-    /// Closing the window must not stop tracking a running game.
+    /// Closing the window must not stop tracking, whether a game is running or may start.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        model?.sessions.phase == .idle
+        model.map { $0.sessions.phase == .idle && !$0.library.settings.trackOutsideNexus } ?? true
     }
 
     func applicationWillTerminate(_ notification: Notification) {

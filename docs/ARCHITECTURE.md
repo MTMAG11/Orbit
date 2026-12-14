@@ -91,6 +91,18 @@ Steam games that are not installed are listed from the account's playtime, with 
 
 ## Playtime
 
+### Games started elsewhere
+
+Every three seconds, while nothing is being tracked, the app in front and its parent processes are compared with the library: Mac and `nxnative` apps by bundle path (only `dmhost` for `nxnative`, with `DM_ROMFS_OVERLAY` telling mods apart), Steam by install folder, Ryujinx by the ROM on its command line, CrossOver by program name. Ambiguous matches are ignored. A game seen within a minute of starting is counted from its start, otherwise from when it was seen.
+
+### Time away
+
+Each second of a running game is dropped if another ordinary app or the lock screen is in front (not for CrossOver), or if there has been no input for the idle limit, in which case the whole quiet stretch is dropped. While a controller is connected but has not been heard from during the session, the idle rule is off, so a failure to receive controller input cannot erase play. The dropped time is stored as `idleSeconds` and still subtracted from Steam and Ryujinx totals, so it does not return through an import.
+
+Steam and Ryujinx totals are added for library games that have none yet, unless the user deleted that total.
+
+### Sessions
+
 - Processes are identified by PID and start time, so a reused PID is not mistaken for the game.
 - Descendants of the launched process, and processes running from inside its bundle, are tracked.
 - Exit and fork events come from kqueue. A scan every second finds anything they miss.
@@ -112,7 +124,9 @@ SwiftUI focus does not follow game controllers on macOS, so controller and keybo
 - A save restore is not protected against a game started during the final renames.
 - A collection editor needs a keyboard to type a custom name.
 - Sessions recorded before 1.2 are matched through the profile they belong to.
-- Games started outside Nexus are not tracked.
+- Nothing is tracked while Nexus is quit, and only one game at a time.
+- Ryujinx games started from its own window are counted from Ryujinx's total, including pauses.
+- Controller input while another app is in front has not been verified with a controller.
 - If Nexus is closed when a game ends, the session can be up to 30 seconds short.
 - With two identical controllers, the connection type may not be shown.
 - Mods share the game's save folder. `nxnative` user slots separate them only if a different user is chosen.

@@ -15,6 +15,15 @@ final class SessionManager {
     private(set) var phase = Phase.idle
     private(set) var activeSessionID: UUID?
 
+    /// Time away that has not been written to the session yet.
+    private(set) var unsavedIdle: TimeInterval = 0
+    /// Who is at the Mac. Without it every second of a running game counts.
+    @ObservationIgnored var attention: (_ sessionStart: Date?) -> Attention = { _ in Attention() }
+    @ObservationIgnored var detector = GameDetector()
+    @ObservationIgnored private var lastTick: Date?
+    @ObservationIgnored private var excludedUpTo = Date.distantPast
+    @ObservationIgnored private var detectTask: Task<Void, Never>?
+
     private let library: GameLibraryManager
     private let processes: @Sendable () -> [ProcessSnapshot]
     private let steamAccount: () -> String?
@@ -52,7 +61,7 @@ final class SessionManager {
 
     func elapsed(at now: Date = .now) -> TimeInterval {
         guard let session = activeSession else { return 0 }
-        return max(0, now.timeIntervalSince(session.start) - session.excludedSeconds)
+        return max(0, now.timeIntervalSince(session.start) - session.excludedSeconds - (session.idleSeconds ?? 0) - unsavedIdle)
     }
 
     // MARK: - Lifecycle
@@ -74,6 +83,79 @@ final class SessionManager {
         lastAlive = nil
         watch(pending)
         apply(snapshot, now: .now)
+    }
+
+    // MARK: - Games started elsewhere
+
+    /// Watches for library games opened from the Dock, Finder or their own launcher.
+    func watchForGames() {
+        guard detectTask == nil else { return }
+        detectTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                await self?.detect()
+            }
+        }
+    }
+
+    func detect() async {
+        guard phase == .idle, library.settings.trackOutsideNexus, let front = attention(nil).frontmost,
+              front != ProcessInfo.processInfo.processIdentifier else { return }
+        let source = processes, detector = detector, entries = library.entries
+        let found = await Task.detached { () -> (GameDetector.Match, [ProcessSnapshot])? in
+            let snapshot = source()
+            return detector.match(entries: entries, frontmost: front, processes: snapshot).map { ($0, snapshot) }
+        }.value
+        if let (match, snapshot) = found { adopt(match, snapshot: snapshot, now: .now) }
+    }
+
+    /// Starts a session for a game that is already running.
+    func adopt(_ match: GameDetector.Match, snapshot: [ProcessSnapshot], now: Date) {
+        guard phase == .idle, library.log.pending == nil, let first = match.processes.map(\.start).min() else { return }
+        // Seen soon after it started, the whole run counts. Otherwise only what Nexus saw.
+        var start = now.timeIntervalSince(first) < 60 ? first : now
+        if let previous = library.log.sessions.compactMap(\.end).max() { start = min(max(start, previous), now) }
+        let entry = match.entry
+        let pending = PendingLaunch(
+            gameID: entry.game.id, profileID: entry.id, title: entry.title, profileName: entry.profile.name,
+            launchDate: start, bundlePath: match.bundlePath, engineName: match.engineName,
+            processes: match.processes.map(\.identity), matchArgument: match.matchArgument,
+            identity: PlaytimeIdentity.of(entry.profile, in: entry.game),
+            account: entry.profile.platform == .steam ? steamAccount() : nil
+        )
+        library.updateLog { $0.pending = pending }
+        hasPlayed = false
+        lastAlive = nil
+        watch(pending)
+        apply(snapshot, now: now)
+    }
+
+    // MARK: - Time away
+
+    private func countAway(_ pending: PendingLaunch, processes: [ProcessIdentity], now: Date) {
+        defer { lastTick = now }
+        guard let session = activeSession, let lastTick else { return }
+        let settings = library.settings
+        let state = attention(session.start)
+        var since: Date?
+        let idle = TimeInterval(settings.idleMinutes * 60)
+        if idle > 0 && state.idleSeconds >= idle { since = now - state.idleSeconds }
+        // Windows programs run in processes Nexus cannot match to the one in front.
+        if settings.excludeBackground, pending.matchArgument == nil, let front = state.frontmost,
+           !processes.contains(where: { $0.pid == front }) {
+            since = min(since ?? lastTick, lastTick)
+        }
+        guard let since else { return }
+        let from = max(since, excludedUpTo, session.start)
+        if now > from { unsavedIdle += now.timeIntervalSince(from) }
+        excludedUpTo = now
+    }
+
+    private func saveIdle() {
+        guard unsavedIdle > 0 else { return }
+        let idle = unsavedIdle
+        unsavedIdle = 0
+        updateActive { $0.idleSeconds = ($0.idleSeconds ?? 0) + idle }
     }
 
     /// Re-attaches to a game that is still running, and closes sessions that are not.
@@ -146,8 +228,14 @@ final class SessionManager {
         if !status.game.isEmpty {
             if activeSessionID == nil {
                 startSession(pending, processes: status.game, now: now)
-            } else if let session = activeSession, now.timeIntervalSince(session.lastHeartbeat) >= 30 {
-                updateActive { $0.lastHeartbeat = now }
+                lastTick = now
+                excludedUpTo = .distantPast
+            } else {
+                countAway(pending, processes: current.known, now: now)
+                if let session = activeSession, now.timeIntervalSince(session.lastHeartbeat) >= 30 {
+                    saveIdle()
+                    updateActive { $0.lastHeartbeat = now }
+                }
             }
         } else if activeSessionID != nil {
             endSession(at: now, reason: .exited)
@@ -191,6 +279,7 @@ final class SessionManager {
 
     private func endSession(at now: Date, reason: SessionEndReason) {
         guard let id = activeSessionID else { return }
+        saveIdle()
         let minimum = TimeInterval(library.settings.minimumSessionSeconds)
         updateActive {
             $0.end = now
@@ -261,11 +350,15 @@ final class SessionManager {
 
     func willSleep(at now: Date) {
         sleepStart = now
+        saveIdle()
         updateActive { $0.lastHeartbeat = now }
     }
 
     func didWake(at now: Date) {
         defer { sleepStart = nil }
+        // The sleep itself is handled here, not again as time without input.
+        lastTick = now
+        excludedUpTo = now
         guard let sleepStart else { return }
         let excluded = library.settings.excludeSleep ? now.timeIntervalSince(sleepStart) : 0
         updateActive {

@@ -50,7 +50,7 @@ enum PlaytimeIdentity {
                 || (session.identity == nil && (session.profileID == profileID || sameTarget.contains(session.profileID)))
             // Another Steam account's sessions are not in this account's total.
             let otherAccount = session.account.map { !source.account.isEmpty && $0 != source.account } ?? false
-            return matches && !otherAccount ? total + session.duration : total
+            return matches && !otherAccount ? total + session.duration + (session.idleSeconds ?? 0) : total
         }
     }
 }

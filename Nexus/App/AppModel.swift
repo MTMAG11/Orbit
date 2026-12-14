@@ -68,6 +68,7 @@ final class AppModel {
     init(library: GameLibraryManager = GameLibraryManager(persistence: PersistenceManager(root: PersistenceManager.defaultRoot))) {
         self.library = library
         sessions = SessionManager(library: library)
+        sessions.attention = { [controllers] start in Attention.current(controllers: controllers, since: start) }
         if library.settings.rememberSelection { selectedID = library.settings.lastSelectedProfileID }
         if sessions.phase != .idle { overlay = .nowPlaying }
     }
@@ -103,15 +104,18 @@ final class AppModel {
     /// Picks up playtime that Steam and Ryujinx recorded since it was imported.
     func refreshImportedPlaytime() {
         refreshSteamInstalls()
-        guard library.log.adjustments.contains(where: { $0.source != nil }) else { return }
+        guard library.entries.contains(where: { [.steam, .ryujinx].contains($0.profile.platform) })
+                || library.log.adjustments.contains(where: { $0.source != nil }) else { return }
         let paths = discoveryPaths
-        let accounts = Set(library.log.adjustments.compactMap { $0.source?.platform == .steam ? $0.source?.account : nil })
+        var accounts = Set(library.log.adjustments.compactMap { $0.source?.platform == .steam ? $0.source?.account : nil })
+        if let steamAccount { accounts.insert(steamAccount) }
+        let wanted = accounts
         Task {
             let current = await Task.detached { () -> [ImportSource] in
                 var sources = RyujinxService(dataFolder: paths.ryujinxData).records().values.map {
                     ImportSource(platform: .ryujinx, externalID: $0.titleID, totalSeconds: $0.seconds, lastPlayed: $0.lastPlayed)
                 }
-                for account in accounts {
+                for account in wanted {
                     sources += paths.steam.playtime(account: account).map {
                         ImportSource(platform: .steam, externalID: String($0.key), account: account,
                                      totalSeconds: $0.value.seconds, lastPlayed: $0.value.lastPlayed)

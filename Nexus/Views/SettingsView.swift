@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -8,6 +9,8 @@ struct SettingsView: View {
     @State private var apiKey = ""
     @State private var keyStatus = ""
     @State private var hasKey = false
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError = ""
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -80,6 +83,15 @@ struct SettingsView: View {
     private var playtime: some View {
         let settings = library.settings
         return Panel(title: "Playtime") {
+            toggle("outside", "Track games started outside Nexus", \.trackOutsideNexus)
+            SettingRow(id: "login", title: "Open Nexus at login", value: opensAtLogin ? "On" : "Off") { toggleLogin() }
+            if !loginError.isEmpty { Text(loginError).font(.callout).foregroundStyle(.orange) }
+            toggle("background", "Don't count time while another app is in front", \.excludeBackground)
+            SettingRow(id: "idle", title: "Stop counting after no input for",
+                       value: settings.idleMinutes == 0 ? "Never" : "\(settings.idleMinutes) min",
+                       adjust: { step in library.updateSettings { $0.idleMinutes = min(30, max(0, $0.idleMinutes + step)) } }) {
+                library.updateSettings { $0.idleMinutes = $0.idleMinutes >= 10 ? 0 : $0.idleMinutes + ($0.idleMinutes == 0 ? 2 : 1) }
+            }
             toggle("sleep", "Don't count time while the Mac sleeps", \.excludeSleep)
             SettingRow(id: "minimum", title: "Ignore sessions shorter than", value: "\(settings.minimumSessionSeconds) s",
                        adjust: { step in library.updateSettings { $0.minimumSessionSeconds = min(300, max(0, $0.minimumSessionSeconds + step * 5)) } }) {
@@ -205,6 +217,20 @@ struct SettingsView: View {
             settings.buttonMapping = settings.buttonMapping.filter { $0.value != next }
             settings.buttonMapping[action.rawValue] = next == .automatic ? nil : next
         }
+    }
+
+    private func toggleLogin() {
+        do {
+            if opensAtLogin {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+            loginError = ""
+        } catch {
+            loginError = "macOS did not allow it: \(error.localizedDescription)"
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     private func refresh() {

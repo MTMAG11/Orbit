@@ -149,9 +149,11 @@ struct PlaySession: Codable, Identifiable, Hashable, Sendable {
     var identity: String?
     /// The Steam account signed in at the time.
     var account: String?
+    /// Time away from the game. Steam and Ryujinx still count it.
+    var idleSeconds: TimeInterval?
 
     var duration: TimeInterval {
-        max(0, (end ?? lastHeartbeat).timeIntervalSince(start) - excludedSeconds)
+        max(0, (end ?? lastHeartbeat).timeIntervalSince(start) - excludedSeconds - (idleSeconds ?? 0))
     }
 }
 
@@ -331,6 +333,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var rememberSelection = true
     var lastSelectedProfileID: UUID?
     var excludeSleep = true
+    var excludeBackground = true
+    /// Minutes without input after which time stops counting. Zero counts everything.
+    var idleMinutes = 5
+    var trackOutsideNexus = true
+    /// Platform totals the user deleted, which are not brought back.
+    var ignoredImports: [String] = []
     var minimumSessionSeconds = 10
     var stickThreshold = 0.55
     var repeatInterval = 0.14
@@ -360,6 +368,10 @@ struct AppSettings: Codable, Equatable, Sendable {
         rememberSelection = read(.rememberSelection, rememberSelection)
         lastSelectedProfileID = try? values.decodeIfPresent(UUID.self, forKey: .lastSelectedProfileID)
         excludeSleep = read(.excludeSleep, excludeSleep)
+        excludeBackground = read(.excludeBackground, excludeBackground)
+        idleMinutes = read(.idleMinutes, idleMinutes)
+        trackOutsideNexus = read(.trackOutsideNexus, trackOutsideNexus)
+        ignoredImports = read(.ignoredImports, ignoredImports)
         minimumSessionSeconds = read(.minimumSessionSeconds, minimumSessionSeconds)
         stickThreshold = read(.stickThreshold, stickThreshold)
         repeatInterval = read(.repeatInterval, repeatInterval)

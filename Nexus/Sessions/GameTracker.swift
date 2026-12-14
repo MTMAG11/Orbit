@@ -33,6 +33,33 @@ enum ProcessTable {
         return result
     }
 
+    /// The variables a process was started with. Empty if they cannot be read.
+    static func environment(pid: Int32) -> [String: String] {
+        var name = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [:] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else { return [:] }
+
+        // They follow the arguments.
+        var skip = Int(buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        var index = MemoryLayout<Int32>.size
+        while index < size && buffer[index] != 0 { index += 1 }
+        while index < size && buffer[index] == 0 { index += 1 }
+        var result: [String: String] = [:]
+        while index < size {
+            let end = buffer[index..<size].firstIndex(of: 0) ?? size
+            if skip > 0 {
+                skip -= 1
+            } else {
+                let pair = String(decoding: buffer[index..<end], as: UTF8.self).split(separator: "=", maxSplits: 1)
+                if pair.count == 2 { result[String(pair[0])] = String(pair[1]) }
+            }
+            index = end + 1
+        }
+        return result
+    }
+
     /// Every process whose details this user may read.
     static func snapshot() -> [ProcessSnapshot] {
         let estimate = proc_listallpids(nil, 0)

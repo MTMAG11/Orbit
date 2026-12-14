@@ -235,6 +235,7 @@ final class GameLibraryManager {
     /// because the platform's total includes it.
     func importPlaytime(_ source: ImportSource, profileID: UUID) {
         let identity = PlaytimeIdentity.imported(source)
+        updateSettings { $0.ignoredImports.removeAll { $0 == identity } }
         func isSame(_ adjustment: TimeAdjustment) -> Bool {
             adjustment.sessionID == nil && adjustment.source.map(PlaytimeIdentity.imported) == identity
         }
@@ -287,11 +288,23 @@ final class GameLibraryManager {
             let existing = log.adjustments.first {
                 $0.source.map(PlaytimeIdentity.imported) == PlaytimeIdentity.imported(source) && $0.source?.account == source.account
             }
-            guard let existing, let old = existing.source,
-                  source.totalSeconds > old.totalSeconds || (source.lastPlayed ?? .distantPast) > (old.lastPlayed ?? .distantPast)
-            else { continue }
-            importPlaytime(source, profileID: existing.profileID)
+            if let existing, let old = existing.source {
+                guard source.totalSeconds > old.totalSeconds || (source.lastPlayed ?? .distantPast) > (old.lastPlayed ?? .distantPast)
+                else { continue }
+                importPlaytime(source, profileID: existing.profileID)
+            } else if let profileID = awaitingImport(source) {
+                importPlaytime(source, profileID: profileID)
+            }
         }
+    }
+
+    /// A game in the library whose platform has a total that was never imported.
+    private func awaitingImport(_ source: ImportSource) -> UUID? {
+        let identity = PlaytimeIdentity.imported(source)
+        guard source.totalSeconds > 0, !settings.ignoredImports.contains(identity),
+              !log.adjustments.contains(where: { $0.source.map(PlaytimeIdentity.imported) == identity })
+        else { return nil }
+        return entries.first { PlaytimeIdentity.of($0.profile, in: $0.game) == identity }?.id
     }
 
     func updateLog(_ change: (inout SessionLog) -> Void) {
@@ -322,6 +335,9 @@ final class GameLibraryManager {
 
     func deleteAdjustment(_ id: UUID) {
         backup("adjust")
+        if let source = log.adjustments.first(where: { $0.id == id })?.source {
+            updateSettings { $0.ignoredImports.append(PlaytimeIdentity.imported(source)) }
+        }
         updateLog { $0.adjustments.removeAll { $0.id == id } }
     }
 

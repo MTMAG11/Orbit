@@ -11,7 +11,13 @@ The first time, open **Find Games**, tick what you want and press **Import**. No
 3. For Breath of the Wild, the game's own settings window opens. Press Play **there**. Nexus starts the timer when the game itself starts.
 4. Quit the game as usual. The time is saved.
 
-Keep Nexus open while you play. If you quit it, reopen it before the game ends so the rest is counted.
+### Automatic tracking
+
+While Nexus is running, a library game is timed however you start it: from Nexus, the Dock, Finder or Steam. You can close the window; Nexus keeps running. Turn on **Settings → Playtime → Open Nexus at login** so you never have to think about it.
+
+Time is not counted while another app is in front, while the screen is locked, or after 5 minutes with no key, mouse or controller input (the whole quiet stretch is removed). A short pause with the game in front still counts. All three can be changed in Settings.
+
+Games started in Ryujinx's own window can't be told apart while running; their time arrives from Ryujinx afterwards. Nothing can be recorded while Nexus is quit.
 
 ### Controls
 
@@ -59,6 +65,8 @@ Nexus goes online only for artwork and game details: the Steam store and image s
 
 ## Known limitations
 
+- Away time cannot detect a pause while you are still using the game's menus or sitting within the idle limit.
+- Tracking outside Nexus has not been tried with a real game or controller.
 - CrossOver support has not been tried on a real CrossOver installation.
 - Save restore has been tested with made-up saves, including failures, not by loading a restored save in a game.
 - Saves reached through links are refused.

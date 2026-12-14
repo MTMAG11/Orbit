@@ -19,6 +19,9 @@ final class ControllerManager {
     /// Shown in Settings so the mapping can be checked.
     private(set) var lastInput = "Nothing pressed yet"
 
+    /// When a controller was last used, in any app.
+    @ObservationIgnored private(set) var lastActivity: Date?
+
     var onAction: (InputAction) -> Void = { _ in }
     var settings: () -> AppSettings = { AppSettings() }
 
@@ -29,7 +32,8 @@ final class ControllerManager {
 
     func start() {
         guard observers.isEmpty else { return }
-        GCController.shouldMonitorBackgroundEvents = false
+        // Input in a game still says someone is there. Actions are only taken when Nexus is in front.
+        GCController.shouldMonitorBackgroundEvents = true
         let center = NotificationCenter.default
         observers = [NSNotification.Name.GCControllerDidConnect, .GCControllerDidDisconnect].map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -65,6 +69,17 @@ final class ControllerManager {
             MainActor.assumeIsolated {
                 guard let self, let controller else { return }
                 self.directionChanged(controller)
+            }
+        }
+        pad.valueChangedHandler = { [weak self] _, element in
+            MainActor.assumeIsolated {
+                // Resting sticks drift a little.
+                let used = switch element {
+                case let button as GCControllerButtonInput: button.isPressed
+                case let stick as GCControllerDirectionPad: max(abs(stick.xAxis.value), abs(stick.yAxis.value)) > 0.3
+                default: false
+                }
+                if used { self?.lastActivity = .now }
             }
         }
         pad.dpad.valueChangedHandler = direction

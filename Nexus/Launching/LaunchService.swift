@@ -41,7 +41,7 @@ struct LaunchedGame: Sendable {
 /// Starts a profile's game. Original apps are never modified.
 @MainActor
 struct LaunchService {
-    static let engineName = "dmhost"
+    nonisolated static let engineName = "dmhost"
 
     static func validate(_ profile: LaunchProfile) throws {
         let files = FileManager.default
@@ -87,7 +87,7 @@ struct LaunchService {
     /// How long Steam or CrossOver may take, including updates.
     static let startupAllowance: TimeInterval = 5 * 60
 
-    static func environment(for profile: LaunchProfile) -> [String: String] {
+    nonisolated static func environment(for profile: LaunchProfile) -> [String: String] {
         profile.environment.filter(\.isEnabled).reduce(into: [:]) { $0[$1.key] = $1.value }
     }
 
