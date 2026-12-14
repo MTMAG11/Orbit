@@ -9,7 +9,7 @@ Nexus/
   App/          Entry point and app state (navigation, selection, input)
   Models/       Games, launch profiles, sessions, settings
   Persistence/  JSON storage, backups, artwork
-  Library/      Library operations and first-run data
+  Library/      Library operations, collections, sorting, playtime identity, first-run data
   Launching/    Validation, environment, launching
   Sessions/     Process tracking, sessions, statistics
   Discovery/    Steam, Ryujinx, nxnative and CrossOver readers, import matching
@@ -35,6 +35,12 @@ Stored in `~/Switch Jailbreak/LauncherData/`. Each JSON file is wrapped as `{ "s
 
 A game has one or more launch profiles. Each profile is its own card, with its own statistics.
 
+### Collections
+
+`collections.json` holds an ordered list of collections, each with an ID, name, icon and game IDs. Membership is by game, so it covers every profile. Removed games keep their place and reappear if restored. A removed game found again at another path rejoins its old record when the title ID matches. Deleting a collection changes nothing else.
+
+The sidebar choice and sort order are settings. The 1.1 "show" setting is read once: Favorites becomes the sidebar choice, the rest become the sort order.
+
 ## Launching
 
 Both Mac apps and Ryujinx ROMs are opened with `NSWorkspace.openApplication` as a new instance. Compared with running `open -W`, this returns the process ID.
@@ -45,13 +51,19 @@ A launched app inherits the caller's environment, so Nexus removes `DM_*` and pr
 
 Scans only read. Entries are matched by app path plus mod folders, Switch title ID, Steam app ID, or bottle plus program, so scanning again adds nothing.
 
-Imported totals are time adjustments tagged with their source and account, never sessions. A new import replaces the old one. Time Nexus tracked itself is subtracted, because Steam and Ryujinx count it too. Totals are refreshed when Nexus becomes active.
+Mac apps in `/Applications`, `~/Applications` and chosen folders (three levels) are offered when their category is a game or their bundle shows a game engine (Unity, Unreal, Godot, LÖVE, GameMaker, FNA, MonoGame) or the Steam library. An option lists all other non-Apple apps too. Mac apps are never ticked in advance.
+
+Imported totals are time adjustments tagged with their source and account, never sessions. There is one per platform game, and a new import replaces it. Totals are refreshed when Nexus becomes active.
+
+Steam and Ryujinx also count the time Nexus tracked, so it is subtracted. Sessions are matched by platform game (Steam app ID, or title ID with updates and add-ons folded into the base game), recorded on each new session, so other ROM paths, other profiles and removed profiles count once. Sessions under another Steam account are not subtracted. Corrections made in Nexus are not subtracted either, so they survive a refresh.
+
+Ryujinx metadata is read from `timespan_played`, `time_played` or `TimePlayed` and `last_played_utc` or `last_played`, in any case, as numbers, text or time spans. Unusable values count as nothing.
 
 ## Steam and CrossOver
 
 Steam games are opened with `steam://run/<id>`. Only processes running from the game's install folder count. Nexus waits up to five minutes for one, and allows ten seconds for a launcher to hand over.
 
-CrossOver programs are started with its `wine` tool and recognised by the program name in their command line.
+CrossOver programs are started with its `wine` tool. The process timed is the one whose first `.exe` argument is the game, or the name set on the profile. Wine's own processes and wrappers that only mention the game do not count. Installers, uninstallers and helpers are left out of discovery, and launchers are marked.
 
 ## Saves
 
@@ -59,7 +71,17 @@ CrossOver programs are started with its `wine` tool and recognised by the progra
 - Ryujinx: the numbered folders whose `ExtraData` names the title.
 - Anything else: a folder the user chooses.
 
-Backups are zip files with a manifest of SHA-256 hashes, extracted and checked after writing. Restore checks the archive again, backs up the current save, and puts the old files back if anything fails.
+Backups are zip files with a manifest of SHA-256 hashes, extracted and checked after writing. They are never pruned.
+
+A restore:
+
+1. Checks the game and emulator are closed, then verifies the archive.
+2. Backs up the current save.
+3. Copies the new files into a hidden folder beside the save.
+4. Writes `SaveBackups/restore-journal.json`.
+5. Swaps files by renaming, then removes the journal.
+
+A failure rolls back at once. A quit or crash leaves the journal, and the next launch rolls back once the game is closed. Until then no other backup or restore runs. Linked and unreadable files are refused. An `nxnative` user slot that the backup never held is left alone.
 
 ## Artwork
 
@@ -84,7 +106,12 @@ SwiftUI focus does not follow game controllers on macOS, so controller and keybo
 
 - Adding and editing games needs a keyboard and mouse.
 - A Steam game with its own launcher window counts the launcher's time.
-- CrossOver support has not been run against a real CrossOver installation.
+- CrossOver support has not been run against a real CrossOver installation. Its process names are assumed from how Wine behaves.
+- A running Wine process of any kind blocks CrossOver save backups.
+- Restoring has not been verified by loading a restored save in a real game.
+- A save restore is not protected against a game started during the final renames.
+- A collection editor needs a keyboard to type a custom name.
+- Sessions recorded before 1.2 are matched through the profile they belong to.
 - Games started outside Nexus are not tracked.
 - If Nexus is closed when a game ends, the session can be up to 30 seconds short.
 - With two identical controllers, the connection type may not be shown.

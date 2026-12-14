@@ -33,3 +33,9 @@ Reliability fixes, custom collections and sorting. Work happens on `v1.2-develop
 - Collections go in a new `collections.json`, so existing files keep their format.
 - New fields (`PlaySession.identity` and `account`, `LaunchProfile.processName`, new settings) are optional. The schema stays at 2.
 - The 1.1 "show" setting maps to the new sort order or the Favorites section.
+
+## Status
+
+All changes above are implemented and unit tested. The sidebar, collection editor, keyboard navigation, detail panels, save backup and Mac app listing were checked on a copy of a real library.
+
+Not verified: a game controller, CrossOver, launching and tracking a real game with this build, and restoring a real save.

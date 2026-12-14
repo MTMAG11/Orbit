@@ -22,7 +22,7 @@ struct CollectionSidebar: View {
 
                     ForEach(library.collections) { collection in
                         row(.collection(collection.id), collection.name, collection.symbol,
-                            count: library.games(in: collection).count, details: { model.editCollection(collection.id) })
+                            count: cards(in: collection), details: { model.editCollection(collection.id) })
                             .contextMenu { menu(collection) }
                     }
 
@@ -45,6 +45,12 @@ struct CollectionSidebar: View {
         .frame(width: 210)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.ultraThinMaterial.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+    }
+
+    /// Counted like the cards shown, one per profile.
+    private func cards(in collection: GameCollection) -> Int {
+        let members = Set(collection.gameIDs)
+        return library.entries.filter { members.contains($0.game.id) }.count
     }
 
     private func row(_ section: LibrarySection, _ name: String, _ symbol: String, count: Int?,
