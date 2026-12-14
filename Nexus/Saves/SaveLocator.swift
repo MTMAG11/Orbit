@@ -21,7 +21,7 @@ struct SaveLocator: Sendable {
     }
 
     static func contents(of folder: URL) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0 != ".DS_Store" }.sorted()
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0 != ".DS_Store" && !$0.hasPrefix(".nexus-restore-") }.sorted()
     }
 
     static func titleID(of game: Game) -> String? {
@@ -66,7 +66,10 @@ struct SaveLocator: Sendable {
     static func refusal(forChosenFolder url: URL) -> String? {
         let path = url.standardizedFileURL.path
         let home = URL.homeDirectory.standardizedFileURL.path
-        let broad = ["", "Desktop", "Documents", "Downloads", "Library", "Library/Application Support", "Applications", "Switch Jailbreak"]
+        let support = "Library/Application Support"
+        let broad = ["", "Desktop", "Documents", "Downloads", "Library", support, "Applications", "Switch Jailbreak",
+                     "\(support)/Ryujinx", "\(support)/nxnative", "\(support)/Steam", "\(support)/CrossOver",
+                     "\(support)/CrossOver/Bottles"]
             .map { URL(filePath: home).appending(path: $0).standardizedFileURL.path }
         if broad.contains(path) || path.split(separator: "/").count < 3 || home.hasPrefix(path + "/") {
             return "Choose the game's own save folder, not a folder that holds many things."
@@ -81,7 +84,7 @@ struct SaveLocator: Sendable {
             switch profile.target {
             case .appBundle(let path): bundles.append(path)
             case .ryujinx(let emulator, _): bundles.append(emulator)
-            case .steam(_, let install): bundles.append(install)
+            case .steam(_, let install): if !install.isEmpty { bundles.append(install) }
             case .crossover: break
             }
         }

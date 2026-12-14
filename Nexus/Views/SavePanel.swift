@@ -12,9 +12,7 @@ struct SavePanel: View {
     @State private var message = ""
     @State private var busy = false
 
-    private var manager: SaveBackupManager {
-        SaveBackupManager(root: library.persistence.root.appending(path: "SaveBackups"))
-    }
+    private var manager: SaveBackupManager { model.saveManager(for: game) }
 
     var body: some View {
         Panel(title: "Saves") {
@@ -76,24 +74,21 @@ struct SavePanel: View {
         Platform.allCases.filter { platform in game.activeProfiles.contains { $0.platform == platform } }
     }
 
-    private func refresh() {
-        let locator = SaveLocator(ryujinx: RyujinxService(dataFolder: model.discoveryPaths.ryujinxData))
-        sets = locator.saveSets(for: game)
-        backups = manager.backups(gameKey: SaveBackupManager.key(for: game))
+    private func currentSets() -> [SaveSet] {
+        SaveLocator(ryujinx: RyujinxService(dataFolder: model.discoveryPaths.ryujinxData)).saveSets(for: game)
     }
 
-    /// Copying a save while the game writes it would give a broken backup.
-    private func isBlocked(_ platform: Platform) -> Bool {
-        let active = model.sessions.phase != .idle && library.log.pending?.gameID == game.id
-        if active || SaveLocator.isRunning(game, platform: platform, processes: ProcessTable.snapshot()) {
-            message = "Close the game first, then try again."
-            return true
-        }
-        return false
+    private func refresh() {
+        sets = currentSets()
+        backups = manager.backups(for: game)
     }
 
     private func backUp(_ set: SaveSet) {
-        guard !isBlocked(set.platform) else { return }
+        // The files may have changed since this screen opened.
+        guard let set = currentSets().first(where: { $0.id == set.id }) else {
+            message = SaveError.nothingToBackUp.localizedDescription
+            return
+        }
         let manager = manager
         let key = SaveBackupManager.key(for: game)
         let title = game.title
@@ -112,18 +107,22 @@ struct SavePanel: View {
 
     private func confirmRestore(_ backup: SaveBackup) {
         guard let set = sets.first(where: { $0.platform == backup.manifest.platform }) else { return }
+        let slots = set.platform == .nxnative && !set.isUserChosen ? " User slots made since then are left as they are." : ""
         model.confirmation = Confirmation(
             title: "Restore this save?",
-            message: "The save for \(game.title) returns to how it was on \(backup.manifest.date.formatted()), for every profile and user slot. "
-                + "The current save is backed up first.\n\nFolder: \(set.root.path)",
+            message: "The save for \(game.title) returns to how it was on \(backup.manifest.date.formatted()), for every profile."
+                + "\(slots) The current save is backed up first.\n\nFolder: \(set.root.path)",
             actionLabel: "Restore Save"
         ) {
-            restore(backup, set)
+            restore(backup)
         }
     }
 
-    private func restore(_ backup: SaveBackup, _ set: SaveSet) {
-        guard !isBlocked(set.platform) else { return }
+    private func restore(_ backup: SaveBackup) {
+        guard let set = currentSets().first(where: { $0.platform == backup.manifest.platform }) else {
+            message = "The save folder is no longer there."
+            return
+        }
         let manager = manager
         busy = true
         message = "Restoring…"
@@ -133,7 +132,8 @@ struct SavePanel: View {
                 _ = try await Task.detached { try manager.restore(backup, into: set) }.value
                 message = "Restored. The previous save was backed up first."
             } catch {
-                message = "Nothing was changed. \(error.localizedDescription)"
+                message = manager.pendingRestore() == nil ? "Nothing was changed. \(error.localizedDescription)"
+                    : "The restore stopped part way. Reopen Nexus to undo it. \(error.localizedDescription)"
             }
         }
     }

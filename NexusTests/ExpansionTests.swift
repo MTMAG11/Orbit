@@ -306,6 +306,7 @@ final class ExpansionTests: XCTestCase {
         try write("nx/TITLE/save.work/0/game.sav", "unsaved")
         var current = set
         current.items.append("save.work")
+        current.items.sort()
         let safety = try manager.restore(backup, into: current)
 
         XCTAssertEqual(text("nx/TITLE/save/0/game.sav"), "first")

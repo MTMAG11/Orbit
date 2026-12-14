@@ -16,6 +16,7 @@ struct NexusApp: App {
                 .onAppear {
                     delegate.model = model
                     model.startInput()
+                    model.recoverInterruptedRestore()
                     model.refreshImportedPlaytime()
                     model.fetchMissingArtwork()
                 }

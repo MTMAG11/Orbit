@@ -74,6 +74,23 @@ final class AppModel {
 
     var discoveryPaths: DiscoveryPaths { DiscoveryPaths(settings: library.settings) }
 
+    private var saveRoot: URL { library.persistence.root.appending(path: "SaveBackups") }
+
+    func saveManager(for game: Game?) -> SaveBackupManager {
+        SaveBackupManager(root: saveRoot, isRunning: { platform in
+            let running = ProcessTable.snapshot()
+            // Without the game, only the emulators can be recognised.
+            return SaveLocator.isRunning(game ?? Game(title: ""), platform: platform, processes: running)
+        })
+    }
+
+    /// Undoes a save restore that a crash or quit cut short.
+    func recoverInterruptedRestore() {
+        guard let journal = saveManager(for: nil).pendingRestore() else { return }
+        let game = library.games.first { SaveBackupManager.key(for: $0) == journal.gameKey || $0.id.uuidString == journal.gameKey }
+        if let notice = saveManager(for: game).recoverInterruptedRestore() { library.notices.append(notice) }
+    }
+
     var steamAccount: String? {
         let accounts = discoveryPaths.steam.accounts()
         return accounts.first { $0.id == library.settings.steamAccount }?.id ?? accounts.first?.id
