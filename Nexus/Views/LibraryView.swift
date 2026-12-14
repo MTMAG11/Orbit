@@ -8,9 +8,14 @@ struct LibraryView: View {
     private let spacing: CGFloat = 26
 
     var body: some View {
-        VStack(spacing: 0) {
-            filters
-            content
+        HStack(alignment: .top, spacing: 0) {
+            CollectionSidebar()
+                .padding(.leading, 24)
+                .padding(.vertical, 8)
+            VStack(spacing: 0) {
+                filters
+                content
+            }
         }
         .onAppear { model.syncFocus() }
     }
@@ -28,7 +33,7 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// One line: platforms in a shared bar, and a menu for what to show.
+    /// One line: platforms in a shared bar, and a menu for the order.
     private var filters: some View {
         HStack(spacing: 12) {
             HStack(spacing: 2) {
@@ -43,10 +48,10 @@ struct LibraryView: View {
             .background(.ultraThinMaterial, in: Capsule())
 
             Spacer()
-            collectionMenu
+            sortMenu
         }
         .controlSize(.small)
-        .padding(.horizontal, 48)
+        .padding(.horizontal, 28)
         .padding(.top, 8)
     }
 
@@ -58,39 +63,44 @@ struct LibraryView: View {
     }
 
     /// The mouse picks from the list; a controller steps through it.
-    private var collectionMenu: some View {
-        let current = library.settings.collection
-        let all = LibraryCollection.allCases
+    private var sortMenu: some View {
+        let current = library.settings.sort
+        let all = LibrarySort.allCases
         return Menu {
-            ForEach(all, id: \.self) { collection in
-                Toggle(collection.menuLabel, isOn: Binding(get: { current == collection },
-                                                          set: { _ in model.showCollection(collection) }))
+            ForEach(all, id: \.self) { sort in
+                Toggle(sort.label, isOn: Binding(get: { current == sort }, set: { _ in model.showSort(sort) }))
             }
         } label: {
-            Label(current.menuLabel, systemImage: "line.3.horizontal.decrease")
+            Label(current.label, systemImage: "arrow.up.arrow.down")
         }
         .menuStyle(.button)
         .buttonStyle(PillButtonStyle())
         .menuIndicator(.hidden)
         .fixedSize()
-        .controllerFocus("collection") {
-            model.showCollection(all[((all.firstIndex(of: current) ?? 0) + 1) % all.count])
+        .controllerFocus("sort") {
+            model.showSort(all[((all.firstIndex(of: current) ?? 0) + 1) % all.count])
         }
     }
 
     private var emptyState: some View {
-        let filtered = model.platform != nil || library.settings.collection != .all
+        let collection: GameCollection? = if case .collection(let id) = model.section { library.collection(id) } else { nil }
+        let filtered = model.platform != nil || model.section != .all
         let title = !model.searchText.isEmpty ? "No matches" : filtered ? "Nothing here yet" : "Your library is empty"
         let detail = !model.searchText.isEmpty ? "Nothing matches “\(model.searchText)”."
+            : collection != nil && model.platform == nil ? "No games are in this collection."
             : filtered ? "No games in this view." : "Find the games on this Mac, or add one yourself."
         return ContentUnavailableView {
-            Label(title, systemImage: "gamecontroller")
+            Label(title, systemImage: collection?.symbol ?? "gamecontroller")
         } description: {
             Text(detail)
         } actions: {
             if model.searchText.isEmpty {
-                FocusButton("Find Games", id: "empty-find", prominent: true) { model.show(.discover) }
-                FocusButton("Add Game", id: "empty-add") { model.editor = .newGame }
+                if let collection {
+                    FocusButton("Choose Games…", id: "empty-choose", prominent: true) { model.editCollection(collection.id) }
+                } else if !filtered {
+                    FocusButton("Find Games", id: "empty-find", prominent: true) { model.show(.discover) }
+                    FocusButton("Add Game", id: "empty-add") { model.editor = .newGame }
+                }
             }
         }
     }
@@ -100,14 +110,14 @@ struct LibraryView: View {
             Spacer(minLength: 0)
             if let selected = model.selected {
                 SelectedInfo(entry: selected, large: true)
-                    .padding(.horizontal, 48)
+                    .padding(.horizontal, 28)
             }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 24) {
                         ForEach(model.visibleEntries) { card($0, width: 165) }
                     }
-                    .padding(.horizontal, 48)
+                    .padding(.horizontal, 28)
                     .padding(.vertical, 20)
                 }
                 .frame(height: 344)
@@ -123,7 +133,7 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let selected = model.selected {
                 SelectedInfo(entry: selected, large: false)
-                    .padding(.horizontal, 48)
+                    .padding(.horizontal, 28)
                     .padding(.vertical, 10)
             }
             ScrollViewReader { proxy in
@@ -132,7 +142,7 @@ struct LibraryView: View {
                               alignment: .leading, spacing: spacing) {
                         ForEach(model.visibleEntries) { card($0, width: gridCardWidth) }
                     }
-                    .padding(.horizontal, 48)
+                    .padding(.horizontal, 28)
                     .padding(.vertical, 16)
                 }
                 .onChange(of: model.selected?.id) { _, id in

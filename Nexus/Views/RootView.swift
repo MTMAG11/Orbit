@@ -89,6 +89,8 @@ struct RootView: View {
             if let session = library.log.sessions.first(where: { $0.id == sessionID }) {
                 TimeEditorView(profileID: session.profileID, sessionID: sessionID)
             }
+        case .collection(let id, let gameID):
+            CollectionEditorView(collectionID: id, adding: gameID)
         case nil:
             EmptyView()
         }

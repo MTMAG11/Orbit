@@ -289,20 +289,37 @@ enum PadButton: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Which games the library lists, and in what order.
-enum LibraryCollection: String, Codable, CaseIterable, Sendable {
-    case all, favorites, recentlyPlayed, mostPlayed, recentlyAdded
+/// A list of games the user keeps. Membership is by game, so it covers all its profiles.
+struct GameCollection: Codable, Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var name: String
+    var symbol = GameCollection.symbols[0]
+    var gameIDs: [UUID] = []
 
-    /// The label on its own, outside the list.
-    var menuLabel: String { self == .all ? "All Games" : label }
+    static let symbols = ["square.stack", "bookmark", "play.circle", "checkmark.seal", "flag", "person.2",
+                          "heart", "trophy", "moon.stars", "flame", "sparkles", "gamecontroller"]
+    static let suggestions = [("Backlog", "bookmark"), ("Currently Playing", "play.circle"), ("Finished", "checkmark.seal"),
+                              ("Multiplayer", "person.2"), ("Nintendo Exclusives", "gamecontroller")]
+}
+
+/// What the sidebar has selected.
+enum LibrarySection: Codable, Hashable, Sendable {
+    case all, favorites
+    case collection(UUID)
+}
+
+enum LibrarySort: String, Codable, CaseIterable, Sendable {
+    /// The order set with Move Earlier and Move Later.
+    case custom, alphabetical, mostPlayed, recentlyPlayed, recentlyAdded, favoritesFirst
 
     var label: String {
         switch self {
-        case .all: "All"
-        case .favorites: "Favorites"
-        case .recentlyPlayed: "Recently Played"
+        case .custom: "My Order"
+        case .alphabetical: "Alphabetical"
         case .mostPlayed: "Most Played"
+        case .recentlyPlayed: "Recently Played"
         case .recentlyAdded: "Recently Added"
+        case .favoritesFirst: "Favorites First"
         }
     }
 }
@@ -318,7 +335,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var stickThreshold = 0.55
     var repeatInterval = 0.14
     var buttonMapping: [String: PadButton] = [:]
-    var collection = LibraryCollection.all
+    var section = LibrarySection.all
+    var sort = LibrarySort.custom
     var ryujinxDataPath: String?
     var ryujinxAppPath = LaunchTarget.defaultRyujinxPath
     var appFolders: [String] = []
@@ -327,6 +345,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var autoFetchArtwork = true
 
     init() {}
+
+    private enum LegacyKeys: String, CodingKey { case collection }
 
     /// Missing keys take their defaults, so later versions can add settings.
     init(from decoder: Decoder) throws {
@@ -344,7 +364,13 @@ struct AppSettings: Codable, Equatable, Sendable {
         stickThreshold = read(.stickThreshold, stickThreshold)
         repeatInterval = read(.repeatInterval, repeatInterval)
         buttonMapping = read(.buttonMapping, buttonMapping)
-        collection = read(.collection, collection)
+        section = read(.section, section)
+        sort = read(.sort, sort)
+        // 1.1 kept one "show" choice that was partly a filter and partly an order.
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        if !values.contains(.sort), let old = try? legacy.decodeIfPresent(String.self, forKey: .collection) {
+            if old == "favorites" { section = .favorites } else { sort = LibrarySort(rawValue: old) ?? .custom }
+        }
         ryujinxDataPath = try? values.decodeIfPresent(String.self, forKey: .ryujinxDataPath)
         ryujinxAppPath = read(.ryujinxAppPath, ryujinxAppPath)
         appFolders = read(.appFolders, appFolders)

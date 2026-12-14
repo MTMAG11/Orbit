@@ -365,13 +365,12 @@ final class ExpansionTests: XCTestCase {
         let library = library()
         var entries = library.entries
         entries[1].profile.isFavorite = true
-        func ids(_ platform: Platform?, _ collection: LibraryCollection) -> [UUID] {
-            LibraryFilter.apply(entries, platform: platform, collection: collection, log: library.log).map(\.id)
+        func ids(_ platform: Platform?, _ section: LibrarySection) -> [UUID] {
+            LibraryFilter.apply(entries, platform: platform, section: section, log: library.log).map(\.id)
         }
         XCTAssertEqual(ids(.nxnative, .all).count, 2)
         XCTAssertTrue(ids(.steam, .all).isEmpty)
         XCTAssertEqual(ids(nil, .favorites), [entries[1].id])
-        XCTAssertTrue(ids(nil, .mostPlayed).isEmpty)
     }
 }
 

@@ -5,6 +5,7 @@ enum DataFile: String, CaseIterable, Sendable {
     case games = "games.json"
     case sessions = "sessions.json"
     case settings = "settings.json"
+    case collections = "collections.json"
 }
 
 struct BackupInfo: Identifiable, Hashable, Sendable {

@@ -66,6 +66,14 @@ struct GameCardView: View {
         Button("Play") { model.play(entry) }
         Button("Game Details") { model.openDetail(entry.id) }
         Button(entry.profile.isFavorite == true ? "Remove from Favorites" : "Add to Favorites") { library.toggleFavorite(entry.id) }
+        Menu("Add to Collection") {
+            ForEach(library.collections) { collection in
+                Toggle(collection.name, isOn: Binding(get: { library.isMember(entry.game.id, of: collection.id) },
+                                                      set: { _ in library.toggleMembership(entry.game.id, of: collection.id) }))
+            }
+            if !library.collections.isEmpty { Divider() }
+            Button("New Collection…") { model.editCollection(nil, adding: entry.game.id) }
+        }
         Button("Choose Artwork…") { model.show(.artwork(profileID: entry.id)) }
         Button("Edit…") { model.editor = .edit(profileID: entry.id) }
         Button("Add Profile…") { model.editor = .newProfile(gameID: entry.game.id) }

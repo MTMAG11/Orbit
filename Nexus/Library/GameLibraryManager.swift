@@ -7,6 +7,7 @@ import Observation
 final class GameLibraryManager {
     private(set) var games: [Game] = []
     private(set) var log = SessionLog()
+    private(set) var collections: [GameCollection] = []
     private(set) var settings = AppSettings()
     /// Messages waiting to be shown to the user.
     var notices: [String] = []
@@ -37,7 +38,8 @@ final class GameLibraryManager {
         let storedGames = persistence.load([Game].self, from: .games)
         let storedLog = persistence.load(SessionLog.self, from: .sessions)
         let storedSettings = persistence.load(AppSettings.self, from: .settings)
-        notices += [storedGames.notice, storedLog.notice, storedSettings.notice].compactMap { $0 }
+        let storedCollections = persistence.load([GameCollection].self, from: .collections)
+        notices += [storedGames.notice, storedLog.notice, storedSettings.notice, storedCollections.notice].compactMap { $0 }
 
         // Before anything is rewritten in the new format.
         let upgrading = persistence.takeUpgradeFlag()
@@ -45,6 +47,7 @@ final class GameLibraryManager {
 
         log = storedLog.value ?? SessionLog()
         settings = storedSettings.value ?? AppSettings()
+        collections = storedCollections.value ?? []
         if let value = storedGames.value {
             games = value
         } else {
@@ -56,7 +59,20 @@ final class GameLibraryManager {
             saveGames()
             persistence.save(log, to: .sessions, onError: report)
             persistence.save(settings, to: .settings, onError: report)
+            persistence.save(collections, to: .collections, onError: report)
         }
+    }
+
+    func updateCollections(_ change: (inout [GameCollection]) -> Void) {
+        var updated = collections
+        change(&updated)
+        guard updated != collections else { return }
+        collections = updated
+        persistence.save(collections, to: .collections, onError: report)
+    }
+
+    func backUp(reason: String) {
+        backup(reason)
     }
 
     // MARK: - Queries

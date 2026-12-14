@@ -30,6 +30,8 @@ enum Overlay: Equatable {
     case nowPlaying
     case addTime(profileID: UUID)
     case correct(sessionID: UUID)
+    /// Nil creates a collection, optionally holding the game it was made from.
+    case collection(UUID?, adding: UUID?)
 }
 
 struct Confirmation {
@@ -151,8 +153,8 @@ final class AppModel {
     // MARK: - Selection and navigation
 
     var visibleEntries: [LibraryEntry] {
-        LibraryFilter.apply(library.entries(matching: searchText), platform: platform,
-                            collection: library.settings.collection, log: library.log)
+        LibraryFilter.apply(library.entries(matching: searchText), platform: platform, section: section,
+                            sort: library.settings.sort, collections: library.collections, log: library.log)
     }
 
     func showPlatform(_ platform: Platform?) {
@@ -160,8 +162,33 @@ final class AppModel {
         syncFocus()
     }
 
-    func showCollection(_ collection: LibraryCollection) {
-        withAnimation(Theme.spring) { library.updateSettings { $0.collection = collection } }
+    /// The sidebar choice, or everything if its collection is gone.
+    var section: LibrarySection {
+        if case .collection(let id) = library.settings.section, library.collection(id) == nil { return .all }
+        return library.settings.section
+    }
+
+    func showSection(_ section: LibrarySection) {
+        withAnimation(Theme.spring) { library.updateSettings { $0.section = section } }
+    }
+
+    func showSort(_ sort: LibrarySort) {
+        withAnimation(Theme.spring) { library.updateSettings { $0.sort = sort } }
+    }
+
+    func editCollection(_ id: UUID?, adding gameID: UUID? = nil) {
+        overlay = .collection(id, adding: gameID)
+    }
+
+    func confirmDeleteCollection(_ collection: GameCollection) {
+        confirmation = Confirmation(
+            title: "Delete “\(collection.name)”?",
+            message: "The games stay in your library, with their playtime. Only the collection goes.",
+            actionLabel: "Delete Collection"
+        ) { [self] in
+            overlay = nil
+            library.deleteCollection(collection.id)
+        }
     }
 
     var selected: LibraryEntry? {

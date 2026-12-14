@@ -32,6 +32,7 @@ struct GameDetailView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         header
                         profiles
+                        collections
                         about
                         SavePanel(game: entry.game)
                         Panel(title: "This Week") { WeeklyChart(entries: [entry]) }
@@ -112,6 +113,26 @@ struct GameDetailView: View {
                 Text("All profiles together: \(Format.playtime(library.summary(game: entry.game).totalSeconds))")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var collections: some View {
+        Panel(title: "Collections") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(library.collections) { collection in
+                        let member = library.isMember(entry.game.id, of: collection.id)
+                        FocusButton(collection.name, id: "member-\(collection.id)",
+                                    symbol: member ? "checkmark.circle.fill" : collection.symbol, prominent: member) {
+                            library.toggleMembership(entry.game.id, of: collection.id)
+                        }
+                    }
+                    FocusButton("New Collection…", id: "detail-new-collection", symbol: "plus") {
+                        model.editCollection(nil, adding: entry.game.id)
+                    }
+                }
+                .padding(4)
             }
         }
     }

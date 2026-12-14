@@ -93,6 +93,10 @@ enum GameDiscovery {
             if let id = candidate.titleID, titleIDs(of: game).contains(id) { return true }
             return normalized(game.title) == normalized(candidate.gameTitle)
         }
+        // A removed game found again elsewhere rejoins its record, if a title ID proves it is the same.
+        ?? games.first { game in
+            game.archivedAt != nil && candidate.titleID.map { titleIDs(of: game).contains($0) } == true
+        }
         return related.map { .newProfile(gameID: $0.id, title: $0.title) } ?? .new
     }
 
