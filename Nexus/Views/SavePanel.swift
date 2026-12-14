@@ -144,7 +144,8 @@ struct SavePanel: View {
         panel.canChooseFiles = false
         panel.message = "Choose the folder that holds this game's save."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let refusal = SaveLocator.refusal(forChosenFolder: url) {
+        if let refusal = SaveLocator.refusal(forChosenFolder: url, ports: NxnativeService.folders(chosen: library.settings.nxnativeFolders,
+                                                                                 games: library.games)) {
             message = refusal
             return
         }

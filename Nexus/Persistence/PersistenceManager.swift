@@ -18,7 +18,7 @@ struct BackupInfo: Identifiable, Hashable, Sendable {
 /// Versioned JSON storage with atomic writes, backups and corruption recovery.
 /// All file access goes through one serial queue, so writes keep their order.
 final class PersistenceManager: @unchecked Sendable {
-    static let schemaVersion = 2
+    static let schemaVersion = 3
     static let keptBackups = 20
     static let keptDailyBackups = 14
 
@@ -45,7 +45,22 @@ final class PersistenceManager: @unchecked Sendable {
         if environment["XCTestConfigurationFilePath"] != nil {
             return URL.temporaryDirectory.appending(path: "NexusTestHost", directoryHint: .isDirectory)
         }
-        return URL.homeDirectory.appending(path: "Switch Jailbreak/LauncherData", directoryHint: .isDirectory)
+        // Tests run inside the app, which must not open the real library while they do.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return URL.temporaryDirectory.appending(path: "NexusTestHost", directoryHint: .isDirectory)
+        }
+        return root(support: URL.applicationSupportDirectory.appending(path: "Nexus", directoryHint: .isDirectory))
+    }
+
+    /// The support folder, unless a `location.txt` in it names another data folder that exists.
+    static func root(support: URL) -> URL {
+        guard let text = try? String(contentsOf: support.appending(path: "location.txt"), encoding: .utf8) else { return support }
+        let path = (text.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        var isFolder: ObjCBool = false
+        guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            return support
+        }
+        return URL(filePath: path, directoryHint: .isDirectory)
     }
 
     func prepareDirectories() throws {
@@ -92,7 +107,7 @@ final class PersistenceManager: @unchecked Sendable {
                 return LoadResult(value: value, notice: "\(file.rawValue) was written by a newer version of Nexus. It is open read-only.")
             }
 
-            // Version 2 only adds optional fields, so version 1 data decodes as it is.
+            // Versions 2 and 3 only add optional fields and cases, so older data decodes as it is.
             // A later format that changes a field transforms `data` here.
             if let envelope = try? Self.decoder.decode(Envelope<Value>.self, from: data) {
                 if envelope.schemaVersion < Self.schemaVersion { foundOlderSchema = true }

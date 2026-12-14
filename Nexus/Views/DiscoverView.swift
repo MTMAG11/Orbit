@@ -33,9 +33,11 @@ struct DiscoverView: View {
                     if found == nil {
                         ProgressView("Looking for games…").frame(maxWidth: .infinity)
                     } else {
-                        section("New", rows.filter { $0.status == .new && $0.candidate.problem == nil })
-                        section("More versions and mods", rows.filter { isExtra($0.status) && $0.candidate.problem == nil })
-                        section("Already in your library", rows.filter { isPresent($0.status) && $0.candidate.problem == nil })
+                        let games = rows.filter { !$0.candidate.isLauncher && $0.candidate.problem == nil }
+                        section("New", games.filter { $0.status == .new })
+                        section("More versions and mods", games.filter { isExtra($0.status) })
+                        section("Already in your library", games.filter { isPresent($0.status) })
+                        section("Launchers and emulators", rows.filter { $0.candidate.isLauncher })
                         section("Cannot be imported", rows.filter { $0.candidate.problem != nil })
                         if rows.isEmpty { Text("No games were found.").foregroundStyle(.secondary) }
                     }
@@ -61,6 +63,7 @@ struct DiscoverView: View {
                     importSelected(selected.map(\.candidate))
                 }
                 .disabled(selected.isEmpty)
+                FocusButton("Sources", id: "sources", symbol: "slider.horizontal.3") { model.show(.sources) }
                 FocusButton("Scan Again", id: "rescan", symbol: "arrow.clockwise") { Task { await scan() } }
                 FocusButton("Add Folder…", id: "add-folder", symbol: "folder.badge.plus") { addFolder() }
                 FocusButton(library.settings.includeAllApps ? "Hide Other Apps" : "Show Other Apps", id: "all-apps",
@@ -150,7 +153,7 @@ struct DiscoverView: View {
     }
 
     private var rows: [Row] {
-        (found ?? []).map { candidate, hasArt in
+        (found ?? []).filter { !library.settings.hiddenSources.contains($0.0.platform.rawValue) }.map { candidate, hasArt in
             let existing = library.log.adjustments.first {
                 $0.source?.platform == candidate.playtime?.platform && $0.source?.externalID == candidate.playtime?.externalID
             }?.source
@@ -191,7 +194,7 @@ struct DiscoverView: View {
             guard row.canImport else { return false }
             if case .removed = row.status { return false }
             if case .inLibrary = row.status { return true }
-            return !row.candidate.isModded && !row.candidate.isOptional && row.candidate.platform != .mac && row.candidate.platform != .crossover
+            return row.candidate.isOrdinary && row.candidate.platform != .mac && row.candidate.platform != .crossover
         }.map(\.id))
         model.focus.ensureFocus()
     }

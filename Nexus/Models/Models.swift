@@ -3,13 +3,17 @@ import Foundation
 // MARK: - Library
 
 enum Platform: String, Codable, CaseIterable, Sendable {
-    case nxnative, ryujinx, steam, mac, crossover
+    case steam, epic, gog, battlenet, gaijin, nxnative, ryujinx, mac, crossover
 
     var label: String {
         switch self {
         case .nxnative: "nxnative"
         case .ryujinx: "Ryujinx"
         case .steam: "Steam"
+        case .epic: "Epic"
+        case .gog: "GOG"
+        case .battlenet: "Battle.net"
+        case .gaijin: "Gaijin"
         case .mac: "Mac"
         case .crossover: "CrossOver"
         }
@@ -68,7 +72,10 @@ struct LaunchProfile: Codable, Identifiable, Hashable, Sendable {
         case .ryujinx: .ryujinx
         case .steam: .steam
         case .crossover: .crossover
-        case .appBundle: platformLabel.caseInsensitiveCompare("nxnative") == .orderedSame ? .nxnative : .mac
+        case .epic: .epic
+        // Which store a Mac app came from is told by its label.
+        case .appBundle:
+            [Platform.nxnative, .gog, .battlenet, .gaijin].first { platformLabel.caseInsensitiveCompare($0.label) == .orderedSame } ?? .mac
         }
     }
 }
@@ -78,6 +85,8 @@ enum LaunchTarget: Codable, Hashable, Sendable {
     case ryujinx(emulatorPath: String, romPath: String)
     case steam(appID: Int, installPath: String)
     case crossover(bottlePath: String, executable: String)
+    /// Opened through the Epic Games Launcher, which signs the player in.
+    case epic(appID: String, installPath: String)
 
     static let defaultRyujinxPath = "/Applications/Ryujinx.app"
 
@@ -88,6 +97,7 @@ enum LaunchTarget: Codable, Hashable, Sendable {
         case .ryujinx(let emulator, let rom): [emulator, rom]
         case .steam(_, let install): [install]
         case .crossover(let bottle, let executable): [bottle, executable]
+        case .epic(_, let install): [install]
         }
     }
 }
@@ -349,6 +359,10 @@ struct AppSettings: Codable, Equatable, Sendable {
     var ryujinxAppPath = LaunchTarget.defaultRyujinxPath
     var appFolders: [String] = []
     var includeAllApps = false
+    var nxnativeFolders: [String] = []
+    /// Sources switched off on the Sources screen.
+    var hiddenSources: [String] = [Platform.crossover.rawValue]
+    var didSetUp = false
     var steamAccount: String?
     var autoFetchArtwork = true
 
@@ -387,6 +401,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         ryujinxAppPath = read(.ryujinxAppPath, ryujinxAppPath)
         appFolders = read(.appFolders, appFolders)
         includeAllApps = read(.includeAllApps, includeAllApps)
+        nxnativeFolders = read(.nxnativeFolders, nxnativeFolders)
+        hiddenSources = read(.hiddenSources, hiddenSources)
+        didSetUp = read(.didSetUp, didSetUp)
         steamAccount = try? values.decodeIfPresent(String.self, forKey: .steamAccount)
         autoFetchArtwork = read(.autoFetchArtwork, autoFetchArtwork)
     }

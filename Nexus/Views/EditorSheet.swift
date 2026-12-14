@@ -7,6 +7,7 @@ struct ProfileDraft {
         case app = "Mac App"
         case ryujinx = "Ryujinx ROM"
         case steam = "Steam"
+        case epic = "Epic"
         case crossover = "CrossOver"
 
         var platformLabel: String {
@@ -14,6 +15,7 @@ struct ProfileDraft {
             case .app: "Mac"
             case .ryujinx: "Ryujinx"
             case .steam: "Steam"
+            case .epic: "Epic"
             case .crossover: "CrossOver"
             }
         }
@@ -26,6 +28,7 @@ struct ProfileDraft {
     var emulatorPath = LaunchTarget.defaultRyujinxPath
     var romPath = ""
     var steamID = ""
+    var epicID = ""
     var installPath = ""
     var bottlePath = ""
     var programPath = ""
@@ -34,7 +37,7 @@ struct ProfileDraft {
     @MainActor
     init(request: EditorRequest, library: GameLibraryManager) {
         var game = Game(title: "")
-        var profile = LaunchProfile(name: "Default", platformLabel: "nxnative", target: .appBundle(path: ""))
+        var profile = LaunchProfile(name: "Default", platformLabel: "Mac", target: .appBundle(path: ""))
         switch request {
         case .newGame:
             break
@@ -68,6 +71,10 @@ struct ProfileDraft {
             kind = .steam
             steamID = String(id)
             installPath = install
+        case .epic(let id, let install):
+            kind = .epic
+            epicID = id
+            installPath = install
         case .crossover(let bottle, let program):
             kind = .crossover
             bottlePath = bottle
@@ -80,6 +87,7 @@ struct ProfileDraft {
         case .app: .appBundle(path: appPath)
         case .ryujinx: .ryujinx(emulatorPath: emulatorPath, romPath: romPath)
         case .steam: .steam(appID: Int(steamID) ?? 0, installPath: installPath)
+        case .epic: .epic(appID: epicID, installPath: installPath)
         case .crossover: .crossover(bottlePath: bottlePath, executable: programPath)
         }
     }
@@ -93,6 +101,7 @@ struct ProfileDraft {
         if kind == .ryujinx && romPath.isEmpty { return "Choose a ROM." }
         if kind == .ryujinx && emulatorPath.isEmpty { return "Choose the Ryujinx app." }
         if kind == .steam && (Int(steamID) ?? 0) <= 0 { return "Enter the Steam app ID." }
+        if kind == .epic && (epicID.isEmpty || installPath.isEmpty) { return "Epic games are added with Find Games." }
         if kind == .crossover && bottlePath.isEmpty { return "Choose a bottle." }
         if kind == .crossover && programPath.isEmpty { return "Choose the Windows program." }
         if let bad = profile.environment.first(where: { !EnvVar.isValidKey($0.key) }) {
@@ -166,7 +175,7 @@ struct EditorSheet: View {
                     .pickerStyle(.segmented)
                     .onChange(of: draft.kind) { old, new in
                         // Follows the type unless the label was typed by hand.
-                        if ["nxnative", old.platformLabel].contains(draft.profile.platformLabel) {
+                        if ["Mac", old.platformLabel].contains(draft.profile.platformLabel) {
                             draft.profile.platformLabel = new.platformLabel
                         }
                     }
@@ -180,6 +189,9 @@ struct EditorSheet: View {
                     case .steam:
                         TextField("Steam app ID", text: $draft.steamID)
                         PathField(label: "Install folder", path: $draft.installPath, types: [.folder], folders: true)
+                    case .epic:
+                        PathField(label: "Install folder", path: $draft.installPath, types: [.folder], folders: true)
+                        Text("Epic games are added with Find Games.").font(.caption).foregroundStyle(.secondary)
                     case .crossover:
                         let bottles = CrossOverService().bottles()
                         if !bottles.isEmpty {

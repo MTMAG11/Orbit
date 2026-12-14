@@ -15,7 +15,7 @@ final class CollectionTests: XCTestCase {
     }
 
     private func open() -> GameLibraryManager {
-        GameLibraryManager(persistence: PersistenceManager(root: root))
+        GameLibraryManager(persistence: PersistenceManager(root: root), initialGames: SeedData.games())
     }
 
     private func write(_ name: String, _ text: String) throws {

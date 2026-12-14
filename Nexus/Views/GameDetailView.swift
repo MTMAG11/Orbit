@@ -197,6 +197,8 @@ struct GameDetailView: View {
                 } else {
                     pathRow("Install folder", install)
                 }
+            case .epic(_, let install):
+                pathRow("Epic install folder", install)
             case .crossover(let bottle, let executable):
                 pathRow("Bottle", bottle)
                 pathRow("Windows program", executable)

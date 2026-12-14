@@ -19,6 +19,7 @@ struct SettingsView: View {
                     general
                     controller
                     playtime
+                    gameSources
                     sources
                     artwork
                     storage
@@ -100,6 +101,15 @@ struct SettingsView: View {
             Text("To add past playtime or correct a session, open a game's details.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var gameSources: some View {
+        Panel(title: "Game Sources") {
+            Text("Choose which launchers Nexus looks in, and where your nxnative ports are.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            FocusButton("Choose Sources…", id: "choose-sources") { model.show(.sources) }
         }
     }
 

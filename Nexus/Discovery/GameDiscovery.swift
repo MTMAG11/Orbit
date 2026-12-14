@@ -13,10 +13,15 @@ struct Candidate: Identifiable, Sendable {
     var note: String?
     /// Listed for the user to tick, not ticked for them.
     var isOptional = false
+    /// A launcher or emulator rather than a game.
+    var isLauncher = false
     /// Why it cannot be imported.
     var problem: String?
 
     var id: String { GameDiscovery.identity(target: target, environment: environment) }
+
+    /// An ordinary find, safe to offer already ticked.
+    var isOrdinary: Bool { problem == nil && !isModded && !isOptional && !isLauncher }
 }
 
 enum CandidateStatus: Equatable, Sendable {
@@ -28,17 +33,19 @@ enum CandidateStatus: Equatable, Sendable {
 }
 
 struct DiscoveryPaths: Sendable {
-    var nxnative = NxnativeService()
+    var nxnative: [NxnativeService] = []
     var ryujinxApp = LaunchTarget.defaultRyujinxPath
     var ryujinxData: URL
     var steam = SteamService()
     var crossOver = CrossOverService()
+    var epicManifests = LauncherLibraries.epicManifests
     var appFolders: [URL] = [URL(filePath: "/Applications"), URL.homeDirectory.appending(path: "Applications")]
     /// Folders the user added; every app in them is offered.
     var extraFolders: [URL] = []
     var includeAllApps = false
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, games: [Game] = []) {
+        nxnative = NxnativeService.folders(chosen: settings.nxnativeFolders, games: games).map { NxnativeService(root: $0) }
         ryujinxApp = settings.ryujinxAppPath
         ryujinxData = settings.ryujinxDataPath.map { URL(filePath: $0) }
             ?? RyujinxService.defaultDataFolder(appPath: settings.ryujinxAppPath)
@@ -65,6 +72,8 @@ enum GameDiscovery {
             return "steam:\(id)"
         case .crossover(let bottle, let executable):
             return "crossover:\(path(bottle))|\(path(executable))"
+        case .epic(let id, _):
+            return "epic:\(id)"
         }
     }
 
@@ -173,9 +182,18 @@ enum GameDiscovery {
 
     static func macApps(_ scanner: MacAppScanner) -> [Candidate] {
         scanner.scan().map { app in
-            var candidate = Candidate(platform: .mac, gameTitle: app.name, profileName: "Mac", target: .appBundle(path: app.path))
+            let platform = app.store ?? .mac
+            var candidate = Candidate(platform: platform, gameTitle: app.name, profileName: platform.label, target: .appBundle(path: app.path))
             candidate.note = app.reason
+            candidate.isLauncher = app.isLauncher
             return candidate
+        }
+    }
+
+    static func epic(manifests: URL) -> [Candidate] {
+        LauncherLibraries.epicGames(manifests: manifests).map { game in
+            Candidate(platform: .epic, gameTitle: game.name, profileName: "Epic",
+                      target: .epic(appID: game.appID, installPath: game.installPath))
         }
     }
 
@@ -193,11 +211,17 @@ enum GameDiscovery {
     }
 
     static func scan(_ paths: DiscoveryPaths, steamAccount: String?) -> [Candidate] {
-        let all = nxnative(paths.nxnative)
+        let epicGames = epic(manifests: paths.epicManifests)
+        // Apps inside an Epic install are that Epic game, not another one.
+        let epicFolders = epicGames.compactMap { candidate -> String? in
+            if case .epic(_, let folder) = candidate.target { folder } else { nil }
+        }
+        let all = paths.nxnative.flatMap(nxnative)
+            + epicGames
             + ryujinx(RyujinxService(dataFolder: paths.ryujinxData), appPath: paths.ryujinxApp)
             + steam(paths.steam, account: steamAccount)
             + macApps(MacAppScanner(folders: paths.appFolders, extraFolders: paths.extraFolders,
-                                    includeEverything: paths.includeAllApps, excluding: paths.nxnative.root.path))
+                                    includeEverything: paths.includeAllApps, excluding: epicFolders))
             + crossOver(paths.crossOver)
         return merged(all)
     }
@@ -207,6 +231,7 @@ enum GameDiscovery {
         var result: [Candidate] = []
         var index: [String: Int] = [:]
         for candidate in candidates {
+            if let existing = index[candidate.id], result[existing].target == candidate.target { continue }
             if let existing = index[candidate.id] {
                 if case .ryujinx(_, let other) = candidate.target {
                     result[existing].note = "Also at \(other)"
@@ -238,6 +263,7 @@ extension GameLibraryManager {
             switch GameDiscovery.status(of: candidate, in: games) {
             case .inLibrary(let existing):
                 profileID = existing
+                if candidate.platform == .gog { relabelStoreGames() }
             case .removed(let existing):
                 restore(profileID: existing)
                 profileID = existing

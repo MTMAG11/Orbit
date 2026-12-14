@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 enum Screen: Equatable {
-    case library, statistics, settings, discover
+    case library, statistics, settings, discover, sources
     case detail(UUID)
     case artwork(profileID: UUID)
 
@@ -71,11 +71,14 @@ final class AppModel {
         sessions.attention = { [controllers] start in Attention.current(controllers: controllers, since: start) }
         if library.settings.rememberSelection { selectedID = library.settings.lastSelectedProfileID }
         if sessions.phase != .idle { overlay = .nowPlaying }
+        library.relabelStoreGames()
+        // A first run starts by asking where the games are.
+        if !library.settings.didSetUp && library.entries.isEmpty { screen = .sources }
     }
 
     // MARK: - Imports and artwork
 
-    var discoveryPaths: DiscoveryPaths { DiscoveryPaths(settings: library.settings) }
+    var discoveryPaths: DiscoveryPaths { DiscoveryPaths(settings: library.settings, games: library.games) }
 
     private var saveRoot: URL { library.persistence.root.appending(path: "SaveBackups") }
 

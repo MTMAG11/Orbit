@@ -9,10 +9,10 @@ Nexus/
   App/          Entry point and app state (navigation, selection, input)
   Models/       Games, launch profiles, sessions, settings
   Persistence/  JSON storage, backups, artwork
-  Library/      Library operations, collections, sorting, playtime identity, first-run data
+  Library/      Library operations, collections, sorting, playtime identity
   Launching/    Validation, environment, launching
   Sessions/     Process tracking, sessions, statistics
-  Discovery/    Steam, Ryujinx, nxnative and CrossOver readers, import matching
+  Discovery/    Steam, Ryujinx, nxnative, other launcher and CrossOver readers, import matching
   Artwork/      Local art, SteamGridDB, store details, Keychain
   Saves/        Save location, backup, verification, restore
   Controllers/  Controller input, focus navigation, connection type
@@ -23,13 +23,13 @@ NexusTests/
 
 ## Data
 
-Stored in `~/Switch Jailbreak/LauncherData/`. Each JSON file is wrapped as `{ "schemaVersion": 2, "data": ... }`.
+Stored in `~/Library/Application Support/Nexus/`, or the folder named in `location.txt` there. Each JSON file is wrapped as `{ "schemaVersion": 3, "data": ... }`. A new library starts empty.
 
 - Writes are atomic, happen on every change, and run on one serial queue.
 - Backups are made before changes (20 kept) and once a day (14 kept).
 - A damaged file is set aside and the newest good backup restored.
 - A file from a newer schema version is opened read-only.
-- Version 2 only adds optional fields. Version 1 files are backed up (never pruned), then rewritten.
+- Versions 2 and 3 only add optional fields and cases. Older files are backed up (never pruned), then rewritten.
 - Removing a game only hides it. Play history is kept.
 - Imported time and corrections are separate records. Tracked sessions are not rewritten.
 
@@ -58,6 +58,10 @@ Imported totals are time adjustments tagged with their source and account, never
 Steam and Ryujinx also count the time Nexus tracked, so it is subtracted. Sessions are matched by platform game (Steam app ID, or title ID with updates and add-ons folded into the base game), recorded on each new session, so other ROM paths, other profiles and removed profiles count once. Sessions under another Steam account are not subtracted. Corrections made in Nexus are not subtracted either, so they survive a refresh.
 
 Ryujinx metadata is read from `timespan_played`, `time_played` or `TimePlayed` and `last_played_utc` or `last_played`, in any case, as numbers, text or time spans. Unusable values count as nothing.
+
+## Other launchers
+
+Epic games come from the launcher's `Manifests/*.item` files and are opened with its `com.epicgames.launcher://` link; processes under the install folder are timed. GOG games carry `goggame-<id>.info`. Battle.net and Gaijin games are told apart by bundle identifier. These three stores' games are ordinary apps and are launched as such. Launchers and emulators are listed separately and never imported unless ticked. A source switched off is left out of Find Games.
 
 ## Steam and CrossOver
 

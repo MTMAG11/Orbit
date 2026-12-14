@@ -63,14 +63,15 @@ struct SaveLocator: Sendable {
     }
 
     /// Keeps a mistaken choice from replacing a whole user folder.
-    static func refusal(forChosenFolder url: URL) -> String? {
+    static func refusal(forChosenFolder url: URL, ports: [URL] = []) -> String? {
         let path = url.standardizedFileURL.path
         let home = URL.homeDirectory.standardizedFileURL.path
         let support = "Library/Application Support"
-        let broad = ["", "Desktop", "Documents", "Downloads", "Library", support, "Applications", "Switch Jailbreak",
+        let broad = ["", "Desktop", "Documents", "Downloads", "Library", support, "Applications", "Games",
                      "\(support)/Ryujinx", "\(support)/nxnative", "\(support)/Steam", "\(support)/CrossOver",
                      "\(support)/CrossOver/Bottles"]
             .map { URL(filePath: home).appending(path: $0).standardizedFileURL.path }
+            + ports.map { $0.standardizedFileURL.path }
         if broad.contains(path) || path.split(separator: "/").count < 3 || home.hasPrefix(path + "/") {
             return "Choose the game's own save folder, not a folder that holds many things."
         }
@@ -85,6 +86,7 @@ struct SaveLocator: Sendable {
             case .appBundle(let path): bundles.append(path)
             case .ryujinx(let emulator, _): bundles.append(emulator)
             case .steam(_, let install): if !install.isEmpty { bundles.append(install) }
+            case .epic(_, let install): bundles.append(install)
             case .crossover: break
             }
         }

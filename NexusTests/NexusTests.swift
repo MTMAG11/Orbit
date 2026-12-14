@@ -15,7 +15,7 @@ final class LibraryTests: XCTestCase {
     }
 
     private func open() -> GameLibraryManager {
-        GameLibraryManager(persistence: PersistenceManager(root: root))
+        GameLibraryManager(persistence: PersistenceManager(root: root), initialGames: SeedData.games())
     }
 
     func testFirstRunSeedsBothEntriesAndPersistsThem() throws {
@@ -31,7 +31,7 @@ final class LibraryTests: XCTestCase {
 
     func testSeededLaunchConfigurationMatchesTheOriginalCommands() {
         let entries = open().entries
-        let folder = NSHomeDirectory() + "/Switch Jailbreak"
+        let folder = NSHomeDirectory() + "/Games"
         let app = "\(folder)/BOTW/BOTW Stock.app"
         XCTAssertEqual(entries[0].profile.target, .appBundle(path: app))
         XCTAssertEqual(entries[1].profile.target, .appBundle(path: app))

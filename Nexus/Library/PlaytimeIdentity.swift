@@ -25,7 +25,7 @@ enum PlaytimeIdentity {
                 return "ryujinx-path:\(URL(filePath: rom).resolvingSymlinksInPath().path)"
             }
             return ryujinx(titleID: id)
-        case .appBundle, .crossover:
+        case .appBundle, .crossover, .epic:
             return nil
         }
     }

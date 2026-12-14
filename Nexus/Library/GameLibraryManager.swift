@@ -17,7 +17,11 @@ final class GameLibraryManager {
     let persistence: PersistenceManager
     let artwork: ArtworkStore
 
-    init(persistence: PersistenceManager) {
+    /// Written when there is no library yet. Only tests pass any.
+    @ObservationIgnored private let initialGames: [Game]
+
+    init(persistence: PersistenceManager, initialGames: [Game] = []) {
+        self.initialGames = initialGames
         self.persistence = persistence
         artwork = ArtworkStore(root: persistence.root)
         do {
@@ -51,7 +55,7 @@ final class GameLibraryManager {
         if let value = storedGames.value {
             games = value
         } else {
-            games = SeedData.games()
+            games = initialGames
             saveGames()
         }
         // Rewrite every old file now, so the upgrade happens once.
@@ -73,6 +77,22 @@ final class GameLibraryManager {
 
     func backUp(reason: String) {
         backup(reason)
+    }
+
+    /// GOG copies imported as plain Mac apps before Nexus knew the difference.
+    func relabelStoreGames() {
+        var changed = false
+        for g in games.indices {
+            for p in games[g].profiles.indices {
+                let profile = games[g].profiles[p]
+                guard profile.platform == .mac, profile.platformLabel == Platform.mac.label,
+                      case .appBundle(let path) = profile.target,
+                      LauncherLibraries.gogName(app: URL(filePath: path)) != nil else { continue }
+                games[g].profiles[p].platformLabel = Platform.gog.label
+                changed = true
+            }
+        }
+        if changed { saveGames() }
     }
 
     // MARK: - Queries

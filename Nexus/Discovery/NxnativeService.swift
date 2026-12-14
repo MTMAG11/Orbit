@@ -13,7 +13,22 @@ struct NxnativeMod: Equatable, Sendable {
 }
 
 struct NxnativeService: Sendable {
-    var root: URL = URL.homeDirectory.appending(path: "Switch Jailbreak")
+    var root: URL
+
+    /// Where ports are looked for: folders the user chose, those that already hold ports
+    /// in the library, and the usual places.
+    static func folders(chosen: [String], games: [Game]) -> [URL] {
+        var result = chosen.map { URL(filePath: $0) }
+        for profile in games.flatMap(\.profiles) where profile.platform == .nxnative {
+            guard case .appBundle(let path) = profile.target else { continue }
+            // Ports usually sit at <folder>/<game>/<app>, with mods beside the game folders.
+            result.append(URL(filePath: path).deletingLastPathComponent().deletingLastPathComponent())
+        }
+        result += [URL.homeDirectory.appending(path: "Games"), URL.homeDirectory.appending(path: "Applications"),
+                   URL(filePath: "/Applications")]
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.resolvingSymlinksInPath().path).inserted }
+    }
 
     static func info(appPath: String) -> [String: Any] {
         let url = URL(filePath: appPath).appending(path: "Contents/Info.plist")

@@ -24,6 +24,7 @@ struct RootView: View {
                 case .statistics: StatisticsView()
                 case .settings: SettingsView()
                 case .discover: DiscoverView()
+                case .sources: SourcesView()
                 case .artwork(let id):
                     if let entry = library.entry(id) {
                         ArtworkPickerView(entry: entry)

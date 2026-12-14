@@ -31,7 +31,7 @@ final class ExpansionTests: XCTestCase {
     }
 
     private func library() -> GameLibraryManager {
-        GameLibraryManager(persistence: PersistenceManager(root: root.appending(path: "data")))
+        GameLibraryManager(persistence: PersistenceManager(root: root.appending(path: "data")), initialGames: SeedData.games())
     }
 
     // MARK: - Steam
@@ -347,7 +347,7 @@ final class ExpansionTests: XCTestCase {
         {"schemaVersion":1,"data":{"sessions":[],"adjustments":[{"id":"\(id)","profileID":"\(profile)","seconds":60,
         "date":"2026-01-01T00:00:00Z","note":"","kind":"imported"}]}}
         """)
-        let library = GameLibraryManager(persistence: PersistenceManager(root: data))
+        let library = GameLibraryManager(persistence: PersistenceManager(root: data), initialGames: SeedData.games())
         XCTAssertEqual(library.entries.map(\.game.title), ["Old"])
         XCTAssertEqual(library.entries[0].profile.platform, .nxnative)
         XCTAssertEqual(library.summary(profileID: library.entries[0].id).totalSeconds, 60)
@@ -355,9 +355,9 @@ final class ExpansionTests: XCTestCase {
         XCTAssertTrue(library.persistence.backups().contains { $0.reason == "upgrade" })
         library.persistence.flush()
         for file in ["games", "sessions"] {
-            XCTAssertTrue(try XCTUnwrap(text("data/\(file).json")).contains("\"schemaVersion\" : 2"), file)
+            XCTAssertTrue(try XCTUnwrap(text("data/\(file).json")).contains("\"schemaVersion\" : 3"), file)
         }
-        let again = GameLibraryManager(persistence: PersistenceManager(root: data))
+        let again = GameLibraryManager(persistence: PersistenceManager(root: data), initialGames: SeedData.games())
         XCTAssertEqual(again.persistence.backups().filter { $0.reason == "upgrade" }.count, 1)
     }
 

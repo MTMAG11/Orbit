@@ -51,6 +51,9 @@ struct GameDetector: Sendable {
             case .steam(_, let install):
                 guard !install.isEmpty, inside(install), !GameTracker.isCrashReporter(name) else { return nil }
                 match.bundlePath = install
+            case .epic(_, let install):
+                guard inside(install), !GameTracker.isCrashReporter(name) else { return nil }
+                match.bundlePath = install
             case .ryujinx(let emulator, let rom):
                 // Only a ROM on the command line says which game an emulator is running.
                 guard inside(emulator), args().dropFirst().contains(where: { resolved($0) == resolved(rom) }) else { return nil }

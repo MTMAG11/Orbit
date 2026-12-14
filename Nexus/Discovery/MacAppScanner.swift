@@ -7,6 +7,8 @@ struct MacAppScanner: Sendable {
         var name: String
         /// Why it looks like a game, or nil if nothing says it is one.
         var reason: String?
+        var store: Platform?
+        var isLauncher = false
     }
 
     private static let skipped: Set = [
@@ -18,7 +20,8 @@ struct MacAppScanner: Sendable {
     var extraFolders: [URL] = []
     /// Offer apps with no sign of being a game as well.
     var includeEverything = false
-    var excluding = ""
+    /// Apps inside these folders belong to another source.
+    var excluding: [String] = []
 
     /// Signs left in a bundle by common game engines and libraries.
     static func gameSign(in app: URL) -> String? {
@@ -60,18 +63,25 @@ struct MacAppScanner: Sendable {
                 guard url.pathExtension == "app" else { continue }
                 items.skipDescendants()
                 let path = url.path
-                guard !path.hasPrefix(excluding + "/") || excluding.isEmpty, !Self.isSteamShortcut(url),
+                // nxnative ports are found by their own reader.
+                guard !excluding.contains(where: { path.hasPrefix($0 + "/") }), !Self.isSteamShortcut(url),
+                      NxnativeService.titleID(appPath: path) == nil,
                       seen.insert(url.resolvingSymlinksInPath().path).inserted else { continue }
                 let info = NxnativeService.info(appPath: path)
                 let bundleID = info["CFBundleIdentifier"] as? String ?? ""
                 guard !Self.skipped.contains(bundleID) else { continue }
 
                 let category = info["LSApplicationCategoryType"] as? String ?? ""
-                let reason = category.hasSuffix("games") ? "Listed as a game" : Self.gameSign(in: url)
+                let isLauncher = LauncherLibraries.isLauncher(bundleID: bundleID)
+                let store = isLauncher ? nil : LauncherLibraries.store(app: url, bundleID: bundleID)
+                var reason = category.hasSuffix("games") ? "Listed as a game" : Self.gameSign(in: url)
+                if let store { reason = "Installed from \(store.label)" }
+                if isLauncher { reason = "Opens games, but is not one itself" }
                 guard reason != nil || takeAll || (includeEverything && !bundleID.hasPrefix("com.apple.")) else { continue }
-                let name = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String
+                let name = LauncherLibraries.gogName(app: url)
+                    ?? info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String
                     ?? url.deletingPathExtension().lastPathComponent
-                result.append(App(path: path, name: name, reason: reason))
+                result.append(App(path: path, name: name, reason: reason, store: store, isLauncher: isLauncher))
             }
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

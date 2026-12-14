@@ -56,6 +56,9 @@ struct LaunchService {
             guard NSWorkspace.shared.urlForApplication(toOpen: steamURL(id)) != nil else { throw LaunchError.missingSteam }
             guard steamFolder(appID: id, stored: install) != nil else { throw LaunchError.notInstalled(profile.name) }
             return
+        case .epic(_, let install):
+            guard files.fileExists(atPath: install) else { throw LaunchError.missingApp(install) }
+            return
         case .crossover(let bottle, let executable):
             guard files.isExecutableFile(atPath: CrossOverService().wine.path) else { throw LaunchError.missingCrossOver }
             guard files.fileExists(atPath: bottle) else { throw LaunchError.missingBottle(bottle) }
@@ -137,6 +140,19 @@ struct LaunchService {
             try await Self.startInBackground(id)
             let folder = Self.steamFolder(appID: id, stored: install) ?? install
             return LaunchedGame(pid: 0, bundlePath: folder, engineName: nil,
+                                appearBy: .now.addingTimeInterval(Self.startupAllowance))
+        case .epic(let id, let install):
+            guard let url = LauncherLibraries.epicURL(id), NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
+                throw LaunchError.system("The Epic Games Launcher is not installed.")
+            }
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            do {
+                _ = try await NSWorkspace.shared.open(url, configuration: configuration)
+            } catch {
+                throw LaunchError.system(error.localizedDescription)
+            }
+            return LaunchedGame(pid: 0, bundlePath: install, engineName: nil,
                                 appearBy: .now.addingTimeInterval(Self.startupAllowance))
         case .crossover(let bottle, let executable):
             let process = Process()

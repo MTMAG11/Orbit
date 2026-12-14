@@ -1,8 +1,9 @@
 import Foundation
+@testable import Nexus
 
-/// The library written on first run.
+/// An example library: one nxnative game with a mod.
 enum SeedData {
-    static let folder = URL.homeDirectory.appending(path: "Switch Jailbreak").path(percentEncoded: false)
+    static let folder = URL.homeDirectory.appending(path: "Games").path(percentEncoded: false)
     static let botwApp = "\(folder)/BOTW/BOTW Stock.app"
     static let zeldasBalladOverlay = "\(folder)/mods/Breath of the Wild/Zeldas Ballad/contents/01007EF00011E000/romfs:\(folder)/mods/Breath of the Wild/Zeldas Ballad/contents/01007EF00011F001/romfs"
 

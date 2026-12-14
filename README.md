@@ -1,15 +1,38 @@
 # Nexus
 
-A Mac game library, launcher and playtime tracker for `nxnative` ports, Ryujinx, Steam, Mac games and CrossOver.
+A Mac game library, launcher and playtime tracker for Steam, Epic Games, GOG, Battle.net, Gaijin, Ryujinx, `nxnative` ports, Mac games and CrossOver.
+
+## Install
+
+Needs macOS 15 or later, on Apple silicon or Intel.
+
+1. Download the zip from this repository's **Releases** page and open it.
+2. Drag **Nexus** to Applications and open it. macOS will block it, because it is not registered with Apple.
+3. Open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. This is needed once.
+4. Nexus shows what it found on your Mac. Switch off any source you don't want and press **Add to Library**.
 
 ## How to use it
 
-The first time, open **Find Games**, tick what you want and press **Import**. Nothing is added on its own.
+After setup, **Find Games** adds anything new. Nothing is added on its own.
 
 1. Open **Nexus** from Applications (or Spotlight: ⌘Space, type "Nexus").
 2. Pick a game and press **Play**. A small check screen shows your controller and Steam; press **Play** again.
-3. For Breath of the Wild, the game's own settings window opens. Press Play **there**. Nexus starts the timer when the game itself starts.
+3. Some `nxnative` ports open their own settings window first. Press Play **there**. Nexus starts the timer when the game itself starts.
 4. Quit the game as usual. The time is saved.
+
+### Where games are found
+
+| Source | What Nexus reads |
+|---|---|
+| Steam | The Steam app's library, playtime and artwork |
+| Epic Games | The Epic launcher's list of installed games |
+| GOG | The info file GOG puts inside each game |
+| Battle.net, Gaijin | Their games among your installed apps |
+| Ryujinx | Its game folders and playtime |
+| `nxnative` | Ports in Applications, a `Games` folder, or a folder you add |
+| CrossOver | Windows programs in its bottles (off to start with) |
+
+Ubisoft Connect and Xbox have no Mac app; their Windows versions can be run in CrossOver. Games streamed from GeForce NOW are not on the Mac, so only the GeForce NOW app itself can be added. Choose sources in **Settings → Game Sources**.
 
 ### Automatic tracking
 
@@ -59,7 +82,7 @@ A game can be in any number of collections. Platform filters, search and sorting
 
 ## Data
 
-Everything is in `~/Switch Jailbreak/LauncherData/`, including save backups in `SaveBackups/`. The SteamGridDB key is kept in the Keychain.
+Everything is in `~/Library/Application Support/Nexus/`, including save backups in `SaveBackups/`. To keep it somewhere else, put that folder's path in a file there named `location.txt`. The SteamGridDB key is kept in the Keychain.
 
 Nexus goes online only for artwork and game details: the Steam store and image server, Nintendo's site search (sends the game's title), and SteamGridDB (with your key). Turn off automatic filling in Settings.
 
@@ -68,6 +91,7 @@ Nexus goes online only for artwork and game details: the Steam store and image s
 - Away time cannot detect a pause while you are still using the game's menus or sitting within the idle limit.
 - Tracking outside Nexus has not been tried with a real game or controller.
 - CrossOver support has not been tried on a real CrossOver installation.
+- Epic, Battle.net and Gaijin support is built from how those launchers store games, and has not been tried with a real installed game.
 - Save restore has been tested with made-up saves, including failures, not by loading a restored save in a game.
 - Saves reached through links are refused.
 - Mac games are recognised by their category or engine; some need **Show Other Apps**.
