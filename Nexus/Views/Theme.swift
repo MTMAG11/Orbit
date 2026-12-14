@@ -51,7 +51,15 @@ struct Badges: View {
     var body: some View {
         HStack(spacing: 6) {
             Badge(text: profile.platformLabel)
-            Badge(text: profile.isModded ? "Modded" : "Stock", tint: profile.isModded ? .orange : Theme.accent)
+            // "Stock" only means something next to mods.
+            if profile.isModded {
+                Badge(text: "Modded", tint: .orange)
+            } else if profile.platform == .nxnative {
+                Badge(text: "Stock", tint: Theme.accent)
+            }
+            if case .steam(_, let folder) = profile.target, folder.isEmpty {
+                Badge(text: "Not installed", tint: .gray)
+            }
         }
     }
 }
@@ -76,28 +84,32 @@ struct Stat: View {
 /// Capsule button used throughout the console interface.
 struct PillButtonStyle: ButtonStyle {
     var prominent = false
+    /// No background unless chosen or hovered, for segments inside a shared bar.
+    var quiet = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Pill(configuration: configuration, prominent: prominent)
+        Pill(configuration: configuration, prominent: prominent, quiet: quiet)
     }
 
     private struct Pill: View {
         let configuration: Configuration
         let prominent: Bool
+        let quiet: Bool
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
 
         var body: some View {
             configuration.label
-                .font(.body.weight(.semibold))
+                .font((controlSize == .small ? Font.callout : .body).weight(.semibold))
                 .foregroundStyle(prominent ? Color.black : Color.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 9)
+                .padding(.horizontal, controlSize == .small ? 12 : 18)
+                .padding(.vertical, controlSize == .small ? 5 : 9)
                 .background {
                     if prominent {
                         Capsule().fill(Color.white)
                     } else {
-                        Capsule().fill(.ultraThinMaterial)
+                        if !quiet { Capsule().fill(.ultraThinMaterial) }
                         Capsule().fill(Color.white.opacity(hovering ? 0.12 : 0))
                     }
                 }

@@ -11,12 +11,25 @@ struct RootView: View {
         ZStack {
             BackdropView(entry: backdropEntry, blur: model.screen == .library ? 6 : 36)
 
+            // Behind the buttons, so only empty space at the top responds.
+            TitleBarArea()
+                .frame(height: 100)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea()
+
             VStack(spacing: 0) {
                 if !isDetail { TopBar() }
                 switch model.screen {
                 case .library: LibraryView()
                 case .statistics: StatisticsView()
                 case .settings: SettingsView()
+                case .discover: DiscoverView()
+                case .artwork(let id):
+                    if let entry = library.entry(id) {
+                        ArtworkPickerView(entry: entry)
+                    } else {
+                        LibraryView()
+                    }
                 case .detail(let id):
                     if let entry = library.entry(id) {
                         GameDetailView(entry: entry)
@@ -51,12 +64,17 @@ struct RootView: View {
     }
 
     private var isDetail: Bool {
-        if case .detail = model.screen { true } else { false }
+        switch model.screen {
+        case .detail, .artwork: true
+        default: false
+        }
     }
 
     private var backdropEntry: LibraryEntry? {
-        if case .detail(let id) = model.screen { return library.entry(id) }
-        return model.selected
+        switch model.screen {
+        case .detail(let id), .artwork(let id): library.entry(id)
+        default: model.selected
+        }
     }
 
     @ViewBuilder private var overlay: some View {
@@ -107,6 +125,7 @@ private struct TopBar: View {
                 .padding(.trailing, 16)
 
             tab("Library", .library)
+            tab("Find Games", .discover)
             tab("Statistics", .statistics)
             tab("Settings", .settings)
 
@@ -134,7 +153,7 @@ private struct TopBar: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .frame(width: 190)
+                .frame(width: 170)
                 .background(.ultraThinMaterial, in: Capsule())
 
                 ForEach(LibraryLayout.allCases, id: \.self) { layout in
@@ -172,12 +191,15 @@ private struct HintBar: View {
                 hint("Ⓐ / ✕", "Select")
                 hint("Ⓑ / ○", "Back")
                 hint("□", "Details")
-                hint("L / R", "Tabs")
+                hint("△", "Favorite")
+                hint("L / R", model.screen == .library ? "Platform" : "Tabs")
                 hint("Options / +", "Settings")
             } else {
                 hint("← → ↑ ↓", "Move")
                 hint("Return", "Select")
                 hint("I", "Details")
+                hint("F", "Favorite")
+                hint("[ ]", model.screen == .library ? "Platform" : "Tabs")
                 hint("Esc", "Back")
                 hint("⌘N", "Add game")
             }
@@ -195,6 +217,42 @@ private struct HintBar: View {
                 .padding(.vertical, 2)
                 .background(.white.opacity(0.14), in: Capsule())
             Text(label).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The window has no visible title bar, so this stands in for it: drag to move,
+/// double-click to fill the screen and again to go back.
+private struct TitleBarArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> TitleBarView { TitleBarView() }
+    func updateNSView(_ nsView: TitleBarView, context: Context) {}
+}
+
+final class TitleBarView: NSView {
+    private var previousFrame: NSRect?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 {
+            toggleFill(window)
+        } else if event.clickCount == 1 {
+            window.performDrag(with: event)
+        }
+    }
+
+    func toggleFill(_ window: NSWindow) {
+        guard !window.styleMask.contains(.fullScreen), let screen = window.screen?.visibleFrame else { return }
+        if window.frame == screen {
+            let size = NSSize(width: 1280, height: 800)
+            let fallback = NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
+                                  width: size.width, height: size.height)
+            window.setFrame(previousFrame ?? fallback, display: true, animate: true)
+        } else {
+            previousFrame = window.frame
+            window.setFrame(screen, display: true, animate: true)
         }
     }
 }

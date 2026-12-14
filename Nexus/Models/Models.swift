@@ -2,6 +2,30 @@ import Foundation
 
 // MARK: - Library
 
+enum Platform: String, Codable, CaseIterable, Sendable {
+    case nxnative, ryujinx, steam, mac, crossover
+
+    var label: String {
+        switch self {
+        case .nxnative: "nxnative"
+        case .ryujinx: "Ryujinx"
+        case .steam: "Steam"
+        case .mac: "Mac"
+        case .crossover: "CrossOver"
+        }
+    }
+}
+
+struct GameMetadata: Codable, Hashable, Sendable {
+    var developer = ""
+    var publisher = ""
+    var releaseYear = ""
+    var genre = ""
+    var summary = ""
+
+    var isEmpty: Bool { [developer, publisher, releaseYear, genre, summary].allSatisfy(\.isEmpty) }
+}
+
 struct Game: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var title: String
@@ -11,6 +35,10 @@ struct Game: Codable, Identifiable, Hashable, Sendable {
     var profiles: [LaunchProfile] = []
     /// Set when removed from the library. Sessions are kept.
     var archivedAt: Date?
+    var titleID: String?
+    var metadata: GameMetadata?
+    /// Save folders the user picked, by platform.
+    var saveFolders: [String: String]?
 
     var activeProfiles: [LaunchProfile] {
         profiles.filter { $0.archivedAt == nil }.sorted { $0.sortIndex < $1.sortIndex }
@@ -30,11 +58,24 @@ struct LaunchProfile: Codable, Identifiable, Hashable, Sendable {
     var target: LaunchTarget
     var environment: [EnvVar] = []
     var archivedAt: Date?
+    var addedAt: Date?
+    var isFavorite: Bool?
+
+    var platform: Platform {
+        switch target {
+        case .ryujinx: .ryujinx
+        case .steam: .steam
+        case .crossover: .crossover
+        case .appBundle: platformLabel.caseInsensitiveCompare("nxnative") == .orderedSame ? .nxnative : .mac
+        }
+    }
 }
 
 enum LaunchTarget: Codable, Hashable, Sendable {
     case appBundle(path: String)
     case ryujinx(emulatorPath: String, romPath: String)
+    case steam(appID: Int, installPath: String)
+    case crossover(bottlePath: String, executable: String)
 
     static let defaultRyujinxPath = "/Applications/Ryujinx.app"
 
@@ -43,6 +84,8 @@ enum LaunchTarget: Codable, Hashable, Sendable {
         switch self {
         case .appBundle(let path): [path]
         case .ryujinx(let emulator, let rom): [emulator, rom]
+        case .steam(_, let install): [install]
+        case .crossover(let bottle, let executable): [bottle, executable]
         }
     }
 }
@@ -106,6 +149,16 @@ struct PlaySession: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// Where an imported total came from, so importing again replaces it instead of adding.
+struct ImportSource: Codable, Hashable, Sendable {
+    var platform: Platform
+    var externalID: String
+    var account = ""
+    /// The platform's own total at the time of import.
+    var totalSeconds: TimeInterval
+    var lastPlayed: Date?
+}
+
 struct TimeAdjustment: Codable, Identifiable, Hashable, Sendable {
     enum Kind: String, Codable, Sendable { case imported, correction }
 
@@ -117,6 +170,7 @@ struct TimeAdjustment: Codable, Identifiable, Hashable, Sendable {
     var note = ""
     var kind: Kind
     var sessionID: UUID?
+    var source: ImportSource?
 }
 
 /// A game Nexus started and is still watching, kept so tracking survives a restart.
@@ -130,6 +184,10 @@ struct PendingLaunch: Codable, Equatable, Sendable {
     /// The process that is the game itself, when the bundle starts a settings window first.
     var engineName: String?
     var processes: [ProcessIdentity]
+    /// Identifies a game by its command line, for Windows programs.
+    var matchArgument: String?
+    /// Set when another app starts the game, which may take a while.
+    var appearBy: Date?
 }
 
 struct SessionLog: Codable, Equatable, Sendable {
@@ -167,6 +225,9 @@ struct PlaytimeSummary: Equatable, Sendable {
         }
         for adjustment in log.adjustments where profileIDs.contains(adjustment.profileID) && adjustment.sessionID == nil {
             manualSeconds += adjustment.seconds
+            if let played = adjustment.source?.lastPlayed {
+                lastPlayed = max(lastPlayed ?? played, played)
+            }
         }
     }
 }
@@ -188,15 +249,16 @@ enum LaunchBehavior: String, Codable, CaseIterable, Sendable {
 
 /// What a controller does, independent of which button is pressed.
 enum InputAction: String, Codable, CaseIterable, Sendable {
-    case up, down, left, right, confirm, back, details, settings, previousTab, nextTab
+    case up, down, left, right, confirm, back, details, favorite, settings, previousTab, nextTab
 
-    static let remappable: [InputAction] = [.confirm, .back, .details, .settings]
+    static let remappable: [InputAction] = [.confirm, .back, .details, .favorite, .settings]
 
     var label: String {
         switch self {
         case .confirm: "Select / Play"
         case .back: "Back"
         case .details: "Game details"
+        case .favorite: "Favorite"
         case .settings: "Open settings"
         default: rawValue
         }
@@ -219,6 +281,24 @@ enum PadButton: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Which games the library lists, and in what order.
+enum LibraryCollection: String, Codable, CaseIterable, Sendable {
+    case all, favorites, recentlyPlayed, mostPlayed, recentlyAdded
+
+    /// The label on its own, outside the list.
+    var menuLabel: String { self == .all ? "All Games" : label }
+
+    var label: String {
+        switch self {
+        case .all: "All"
+        case .favorites: "Favorites"
+        case .recentlyPlayed: "Recently Played"
+        case .mostPlayed: "Most Played"
+        case .recentlyAdded: "Recently Added"
+        }
+    }
+}
+
 struct AppSettings: Codable, Equatable, Sendable {
     var layout = LibraryLayout.carousel
     var launchBehavior = LaunchBehavior.preLaunch
@@ -230,6 +310,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var stickThreshold = 0.55
     var repeatInterval = 0.14
     var buttonMapping: [String: PadButton] = [:]
+    var collection = LibraryCollection.all
+    var ryujinxDataPath: String?
+    var ryujinxAppPath = LaunchTarget.defaultRyujinxPath
+    var appFolders: [String] = []
+    var steamAccount: String?
+    var autoFetchArtwork = true
 
     init() {}
 
@@ -249,5 +335,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         stickThreshold = read(.stickThreshold, stickThreshold)
         repeatInterval = read(.repeatInterval, repeatInterval)
         buttonMapping = read(.buttonMapping, buttonMapping)
+        collection = read(.collection, collection)
+        ryujinxDataPath = try? values.decodeIfPresent(String.self, forKey: .ryujinxDataPath)
+        ryujinxAppPath = read(.ryujinxAppPath, ryujinxAppPath)
+        appFolders = read(.appFolders, appFolders)
+        steamAccount = try? values.decodeIfPresent(String.self, forKey: .steamAccount)
+        autoFetchArtwork = read(.autoFetchArtwork, autoFetchArtwork)
     }
 }

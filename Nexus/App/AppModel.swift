@@ -3,10 +3,11 @@ import Observation
 import SwiftUI
 
 enum Screen: Equatable {
-    case library, statistics, settings
+    case library, statistics, settings, discover
     case detail(UUID)
+    case artwork(profileID: UUID)
 
-    static let tabs: [Screen] = [.library, .statistics, .settings]
+    static let tabs: [Screen] = [.library, .discover, .statistics, .settings]
 }
 
 enum EditorRequest: Identifiable {
@@ -53,8 +54,11 @@ final class AppModel {
     var editor: EditorRequest?
     var confirmation: Confirmation? { didSet { syncFocus() } }
     var searchText = ""
+    /// nil shows every platform.
+    var platform: Platform?
     private(set) var selectedID: UUID?
     private(set) var isLaunching = false
+    private(set) var isFetchingArtwork = false
     private(set) var usingController = false
     @ObservationIgnored private var overlayOpened = Date.distantPast
     @ObservationIgnored private var monitors: [Any] = []
@@ -66,10 +70,81 @@ final class AppModel {
         if sessions.phase != .idle { overlay = .nowPlaying }
     }
 
+    // MARK: - Imports and artwork
+
+    var discoveryPaths: DiscoveryPaths { DiscoveryPaths(settings: library.settings) }
+
+    var steamAccount: String? {
+        let accounts = discoveryPaths.steam.accounts()
+        return accounts.first { $0.id == library.settings.steamAccount }?.id ?? accounts.first?.id
+    }
+
+    var artworkService: ArtworkFetchService { ArtworkFetchService(apiKey: Keychain.read(Keychain.steamGridDB)) }
+
+    /// Picks up playtime that Steam and Ryujinx recorded since it was imported.
+    func refreshImportedPlaytime() {
+        refreshSteamInstalls()
+        guard library.log.adjustments.contains(where: { $0.source != nil }) else { return }
+        let paths = discoveryPaths
+        let accounts = Set(library.log.adjustments.compactMap { $0.source?.platform == .steam ? $0.source?.account : nil })
+        Task {
+            let current = await Task.detached { () -> [ImportSource] in
+                var sources = RyujinxService(dataFolder: paths.ryujinxData).records().values.map {
+                    ImportSource(platform: .ryujinx, externalID: $0.titleID, totalSeconds: $0.seconds, lastPlayed: $0.lastPlayed)
+                }
+                for account in accounts {
+                    sources += paths.steam.playtime(account: account).map {
+                        ImportSource(platform: .steam, externalID: String($0.key), account: account,
+                                     totalSeconds: $0.value.seconds, lastPlayed: $0.value.lastPlayed)
+                    }
+                }
+                return sources
+            }.value
+            library.refreshImportedPlaytime(current)
+        }
+    }
+
+    private func refreshSteamInstalls() {
+        guard library.entries.contains(where: { $0.profile.platform == .steam }) else { return }
+        let steam = discoveryPaths.steam
+        Task {
+            let folders = await Task.detached {
+                Dictionary(steam.games().filter(\.isInstalled).map { ($0.appID, $0.installPath) }, uniquingKeysWith: { first, _ in first })
+            }.value
+            library.updateSteamInstalls(folders)
+        }
+    }
+
+    func fetchMissingArtwork() {
+        guard library.settings.autoFetchArtwork, !isFetchingArtwork else { return }
+        isFetchingArtwork = true
+        let service = artworkService
+        Task {
+            defer { isFetchingArtwork = false }
+            await library.fetchMissingDetails(service, online: true)
+        }
+    }
+
+    /// Platforms with something in them, plus the one being shown.
+    var availablePlatforms: [Platform] {
+        let present = Set(library.entries.map(\.profile.platform))
+        return Platform.allCases.filter { present.contains($0) || $0 == platform }
+    }
+
     // MARK: - Selection and navigation
 
     var visibleEntries: [LibraryEntry] {
-        library.entries(matching: searchText)
+        LibraryFilter.apply(library.entries(matching: searchText), platform: platform,
+                            collection: library.settings.collection, log: library.log)
+    }
+
+    func showPlatform(_ platform: Platform?) {
+        withAnimation(Theme.spring) { self.platform = platform }
+        syncFocus()
+    }
+
+    func showCollection(_ collection: LibraryCollection) {
+        withAnimation(Theme.spring) { library.updateSettings { $0.collection = collection } }
     }
 
     var selected: LibraryEntry? {
@@ -112,7 +187,16 @@ final class AppModel {
     /// The "Play" action from anywhere.
     func play(_ entry: LibraryEntry) {
         select(entry.id)
-        if sessions.phase != .idle {
+        if case .steam(let id, let folder) = entry.profile.target,
+           LaunchService.steamFolder(appID: id, stored: folder) == nil {
+            confirmation = Confirmation(
+                title: "Install \(entry.game.title)?",
+                message: "It is not installed. Steam can open its install window. A game without a Mac version cannot be installed on this Mac.",
+                actionLabel: "Open Steam"
+            ) {
+                NSWorkspace.shared.open(LaunchService.steamInstallURL(id))
+            }
+        } else if sessions.phase != .idle {
             overlay = .nowPlaying
         } else if library.settings.launchBehavior == .immediate {
             launch(entry)
@@ -177,6 +261,9 @@ final class AppModel {
         case 36, 76, 49: .confirm
         case 53: .back
         case 34: .details
+        case 3: .favorite
+        case 33: .previousTab
+        case 30: .nextTab
         default: nil
         }
         guard let action else { return false }
@@ -204,6 +291,13 @@ final class AppModel {
             focus.details()
         case .back:
             back()
+        case .favorite:
+            guard overlay == nil, confirmation == nil else { return }
+            if case .detail(let id) = screen {
+                library.toggleFavorite(id)
+            } else if screen == .library, let selected {
+                library.toggleFavorite(selected.id)
+            }
         case .settings:
             if confirmation == nil {
                 overlay = nil
@@ -211,8 +305,15 @@ final class AppModel {
             }
         case .previousTab, .nextTab:
             guard overlay == nil, confirmation == nil else { return }
-            let index = Screen.tabs.firstIndex(of: screen) ?? 0
             let offset = action == .nextTab ? 1 : -1
+            // On the library, the shoulder buttons move between platforms.
+            if screen == .library {
+                let filters: [Platform?] = [nil] + availablePlatforms
+                let current = filters.firstIndex(of: platform) ?? 0
+                showPlatform(filters[(current + offset + filters.count) % filters.count])
+                return
+            }
+            let index = Screen.tabs.firstIndex(of: screen) ?? 0
             show(Screen.tabs[(index + offset + Screen.tabs.count) % Screen.tabs.count])
         }
     }
@@ -225,6 +326,8 @@ final class AppModel {
             confirmation = nil
         } else if overlay != nil {
             overlay = nil
+        } else if case .artwork(let id) = screen {
+            show(.detail(id))
         } else if screen != .library {
             show(.library)
         } else {

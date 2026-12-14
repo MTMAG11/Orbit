@@ -14,9 +14,18 @@ struct ArtworkView: View {
         Color.clear
             .overlay {
                 if let image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .scaledToFill()
+                    // Square Switch art on an upright card is shown whole, not cut at the sides.
+                    if kind == .cover && image.width * 10 > image.height * 9 {
+                        ZStack {
+                            Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: 24, opaque: true)
+                            Color.black.opacity(0.25)
+                            Image(decorative: image, scale: 1).resizable().scaledToFit()
+                        }
+                    } else {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                    }
                 } else {
                     placeholder
                 }

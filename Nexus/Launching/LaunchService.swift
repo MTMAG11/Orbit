@@ -6,6 +6,11 @@ enum LaunchError: LocalizedError, Equatable {
     case missingROM(String)
     case missingPath(variable: String, path: String)
     case badVariable(String)
+    case missingSteam
+    case notInstalled(String)
+    case missingCrossOver
+    case missingBottle(String)
+    case missingProgram(String)
     case system(String)
 
     var errorDescription: String? {
@@ -15,6 +20,11 @@ enum LaunchError: LocalizedError, Equatable {
         case .missingROM(let path): "The ROM file was not found:\n\(path)"
         case .missingPath(let variable, let path): "\(variable) points to something that does not exist:\n\(path)"
         case .badVariable(let key): "“\(key)” is not a valid environment variable name."
+        case .missingSteam: "Steam is not installed."
+        case .notInstalled: "The game is not installed. Install it in Steam first."
+        case .missingCrossOver: "CrossOver was not found in Applications."
+        case .missingBottle(let path): "The CrossOver bottle was not found:\n\(path)"
+        case .missingProgram(let path): "The Windows program was not found:\n\(path)"
         case .system(let message): "macOS could not start the game: \(message)"
         }
     }
@@ -24,6 +34,8 @@ struct LaunchedGame: Sendable {
     var pid: Int32
     var bundlePath: String
     var engineName: String?
+    var matchArgument: String?
+    var appearBy: Date?
 }
 
 /// Starts a profile's game. Original apps are never modified.
@@ -40,6 +52,15 @@ struct LaunchService {
         case .ryujinx(let emulator, let rom):
             app = emulator
             guard files.fileExists(atPath: rom) else { throw LaunchError.missingROM(rom) }
+        case .steam(let id, let install):
+            guard NSWorkspace.shared.urlForApplication(toOpen: steamURL(id)) != nil else { throw LaunchError.missingSteam }
+            guard steamFolder(appID: id, stored: install) != nil else { throw LaunchError.notInstalled(profile.name) }
+            return
+        case .crossover(let bottle, let executable):
+            guard files.isExecutableFile(atPath: CrossOverService().wine.path) else { throw LaunchError.missingCrossOver }
+            guard files.fileExists(atPath: bottle) else { throw LaunchError.missingBottle(bottle) }
+            guard files.fileExists(atPath: executable) else { throw LaunchError.missingProgram(executable) }
+            return
         }
         guard files.fileExists(atPath: app) else { throw LaunchError.missingApp(app) }
         guard Bundle(url: URL(filePath: app))?.executableURL != nil else { throw LaunchError.notAnApp(app) }
@@ -52,6 +73,19 @@ struct LaunchService {
             }
         }
     }
+
+    /// The stored folder, or wherever Steam has put the game since it was imported.
+    static func steamFolder(appID: Int, stored: String) -> String? {
+        if !stored.isEmpty && FileManager.default.fileExists(atPath: stored) { return stored }
+        return SteamService().installFolder(appID: appID)
+    }
+
+    static func steamInstallURL(_ appID: Int) -> URL { URL(string: "steam://install/\(appID)")! }
+
+    static func steamURL(_ appID: Int) -> URL { URL(string: "steam://run/\(appID)")! }
+
+    /// How long Steam or CrossOver may take, including updates.
+    static let startupAllowance: TimeInterval = 5 * 60
 
     static func environment(for profile: LaunchProfile) -> [String: String] {
         profile.environment.filter(\.isEnabled).reduce(into: [:]) { $0[$1.key] = $1.value }
@@ -80,6 +114,29 @@ struct LaunchService {
         case .ryujinx(let emulator, let rom):
             bundlePath = emulator
             configuration.arguments = [rom]
+        case .steam(let id, let install):
+            // Steam itself is never tracked; only processes running from the game's folder are.
+            guard NSWorkspace.shared.open(Self.steamURL(id)) else { throw LaunchError.missingSteam }
+            let folder = Self.steamFolder(appID: id, stored: install) ?? install
+            return LaunchedGame(pid: 0, bundlePath: folder, engineName: nil,
+                                appearBy: .now.addingTimeInterval(Self.startupAllowance))
+        case .crossover(let bottle, let executable):
+            let process = Process()
+            process.executableURL = CrossOverService().wine
+            let folder = URL(filePath: bottle)
+            process.arguments = ["--bottle", folder.lastPathComponent, executable]
+            var environment = ProcessInfo.processInfo.environment
+            environment["CX_BOTTLE_PATH"] = folder.deletingLastPathComponent().path
+            environment.merge(Self.environment(for: profile)) { _, new in new }
+            process.environment = environment
+            do {
+                try process.run()
+            } catch {
+                throw LaunchError.system(error.localizedDescription)
+            }
+            return LaunchedGame(pid: process.processIdentifier, bundlePath: bottle, engineName: nil,
+                                matchArgument: URL(filePath: executable).lastPathComponent,
+                                appearBy: .now.addingTimeInterval(Self.startupAllowance))
         }
 
         do {

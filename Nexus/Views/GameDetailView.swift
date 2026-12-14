@@ -12,6 +12,11 @@ struct GameDetailView: View {
             HStack {
                 FocusButton("Library", id: "back", symbol: "chevron.left") { model.show(.library) }
                 Spacer()
+                FocusButton(entry.profile.isFavorite == true ? "Favorited" : "Favorite", id: "favorite",
+                            symbol: entry.profile.isFavorite == true ? "star.fill" : "star") {
+                    library.toggleFavorite(entry.id)
+                }
+                FocusButton("Artwork…", id: "artwork") { model.show(.artwork(profileID: entry.id)) }
                 FocusButton("Edit…", id: "edit") { model.editor = .edit(profileID: entry.id) }
                 FocusButton("Add Profile…", id: "add-profile") { model.editor = .newProfile(gameID: entry.game.id) }
                 FocusButton("Duplicate", id: "duplicate") {
@@ -27,6 +32,8 @@ struct GameDetailView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         header
                         profiles
+                        about
+                        SavePanel(game: entry.game)
                         Panel(title: "This Week") { WeeklyChart(entries: [entry]) }
                         history
                         configuration
@@ -72,6 +79,24 @@ struct GameDetailView: View {
         }
     }
 
+    @ViewBuilder private var about: some View {
+        if let info = entry.game.metadata, !info.isEmpty {
+            Panel(title: "About") {
+                if !info.summary.isEmpty {
+                    Text(info.summary).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach([("Developer", info.developer), ("Publisher", info.publisher),
+                         ("Released", info.releaseYear), ("Genre", info.genre)].filter { !$0.1.isEmpty }, id: \.0) { row in
+                    HStack(alignment: .top) {
+                        Text(row.0).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                        Text(row.1)
+                    }
+                    .font(.callout)
+                }
+            }
+        }
+    }
+
     private var profiles: some View {
         Panel(title: "Launch Profiles") {
             HStack(spacing: 10) {
@@ -101,7 +126,11 @@ struct GameDetailView: View {
             }
             ForEach(imported) { item in
                 HStack {
-                    Badge(text: "Added by hand", tint: .orange)
+                    if let source = item.source {
+                        Badge(text: "From \(source.platform.label)", tint: .blue)
+                    } else {
+                        Badge(text: "Added by hand", tint: .orange)
+                    }
                     Text(item.date.formatted(date: .abbreviated, time: .omitted))
                     Spacer()
                     Text(Format.playtime(item.seconds)).monospacedDigit()
@@ -140,6 +169,16 @@ struct GameDetailView: View {
             case .ryujinx(let emulator, let rom):
                 pathRow("Emulator", emulator)
                 pathRow("ROM", rom)
+            case .steam(let id, let install):
+                Text("Steam app \(String(id))").font(.callout)
+                if install.isEmpty {
+                    Text("Not installed.").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    pathRow("Install folder", install)
+                }
+            case .crossover(let bottle, let executable):
+                pathRow("Bottle", bottle)
+                pathRow("Windows program", executable)
             }
             if entry.profile.environment.isEmpty {
                 Text("No environment variables.").foregroundStyle(.secondary)

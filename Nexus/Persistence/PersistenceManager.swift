@@ -17,7 +17,7 @@ struct BackupInfo: Identifiable, Hashable, Sendable {
 /// Versioned JSON storage with atomic writes, backups and corruption recovery.
 /// All file access goes through one serial queue, so writes keep their order.
 final class PersistenceManager: @unchecked Sendable {
-    static let schemaVersion = 1
+    static let schemaVersion = 2
     static let keptBackups = 20
     static let keptDailyBackups = 14
 
@@ -27,6 +27,8 @@ final class PersistenceManager: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Nexus.persistence", qos: .userInitiated)
     /// Files that must not be overwritten (newer schema, or unreadable). Queue-confined.
     private var readOnly: Set<DataFile> = []
+    /// Set when a file from an older version was read. Queue-confined.
+    private var foundOlderSchema = false
     private let fileManager = FileManager.default
 
     init(root: URL) {
@@ -89,8 +91,10 @@ final class PersistenceManager: @unchecked Sendable {
                 return LoadResult(value: value, notice: "\(file.rawValue) was written by a newer version of Nexus. It is open read-only.")
             }
 
-            // Version 1 is the first format. Later migrations transform `data` here.
+            // Version 2 only adds optional fields, so version 1 data decodes as it is.
+            // A later format that changes a field transforms `data` here.
             if let envelope = try? Self.decoder.decode(Envelope<Value>.self, from: data) {
+                if envelope.schemaVersion < Self.schemaVersion { foundOlderSchema = true }
                 return LoadResult(value: envelope.data)
             }
             return recover(type, file: file, url: url)
@@ -132,6 +136,14 @@ final class PersistenceManager: @unchecked Sendable {
             } catch {
                 onError("Could not save \(file.rawValue): \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// True once after older files were loaded, so they can be backed up before any write.
+    func takeUpgradeFlag() -> Bool {
+        queue.sync {
+            defer { foundOlderSchema = false }
+            return foundOlderSchema
         }
     }
 
@@ -193,7 +205,7 @@ final class PersistenceManager: @unchecked Sendable {
 
     private func prune() {
         let all = listBackups()
-        let expired = all.filter { $0.reason != "daily" }.dropFirst(Self.keptBackups)
+        let expired = all.filter { $0.reason != "daily" && $0.reason != "upgrade" }.dropFirst(Self.keptBackups)
             + all.filter { $0.reason == "daily" }.dropFirst(Self.keptDailyBackups)
         for backup in expired {
             try? fileManager.removeItem(at: backup.url)

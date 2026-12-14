@@ -22,6 +22,7 @@ final class SessionManager {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     @ObservationIgnored private var sleepStart: Date?
+    @ObservationIgnored private var lastAlive: Date?
     @ObservationIgnored private var hasPlayed = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
@@ -60,10 +61,12 @@ final class SessionManager {
         let pending = PendingLaunch(
             gameID: entry.game.id, profileID: entry.id, title: entry.title, profileName: entry.profile.name,
             launchDate: launchDate, bundlePath: game.bundlePath, engineName: game.engineName,
-            processes: root.map { [$0] } ?? []
+            processes: root.map { [$0] } ?? [],
+            matchArgument: game.matchArgument, appearBy: game.appearBy
         )
         library.updateLog { $0.pending = pending }
         hasPlayed = false
+        lastAlive = nil
         watch(pending)
         apply(snapshot, now: .now)
     }
@@ -75,9 +78,9 @@ final class SessionManager {
         var resumed: UUID?
 
         if let pending {
-            var probe = GameTracker(bundlePath: pending.bundlePath, engineName: pending.engineName,
-                                    launchDate: pending.launchDate, known: pending.processes)
-            if probe.update(snapshot).anyAlive {
+            var probe = Self.tracker(for: pending)
+            let stillStarting = pending.appearBy.map { $0 > .now } ?? false
+            if probe.update(snapshot).anyAlive || stillStarting {
                 resumed = library.log.sessions.last { $0.end == nil && $0.profileID == pending.profileID }?.id
                 activeSessionID = resumed
                 hasPlayed = resumed != nil
@@ -96,9 +99,14 @@ final class SessionManager {
         if tracker != nil { apply(snapshot, now: .now) }
     }
 
+    private static func tracker(for pending: PendingLaunch) -> GameTracker {
+        GameTracker(bundlePath: pending.bundlePath, engineName: pending.engineName,
+                    launchDate: pending.launchDate, known: pending.processes,
+                    matchArgument: pending.matchArgument, startedElsewhere: pending.appearBy != nil)
+    }
+
     private func watch(_ pending: PendingLaunch) {
-        tracker = GameTracker(bundlePath: pending.bundlePath, engineName: pending.engineName,
-                              launchDate: pending.launchDate, known: pending.processes)
+        tracker = Self.tracker(for: pending)
         phase = activeSessionID == nil ? .waiting : .playing
         // Keeps App Nap from slowing the checks while the game is in front.
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Tracking playtime")
@@ -141,7 +149,24 @@ final class SessionManager {
             phase = .waiting
         }
 
-        if !status.anyAlive { finish(pending, now: now) }
+        if status.anyAlive {
+            lastAlive = now
+        } else if !mayStillAppear(pending, now: now) {
+            finish(pending, now: now)
+        }
+    }
+
+    /// Another app starts the game: allow time for it, and for a launcher handing over to the game.
+    private func mayStillAppear(_ pending: PendingLaunch, now: Date) -> Bool {
+        guard let deadline = pending.appearBy else { return false }
+        if let lastAlive { return now.timeIntervalSince(lastAlive) < 10 }
+        return now < deadline
+    }
+
+    /// Gives up on a game that has not started.
+    func stopWaiting() {
+        guard phase == .waiting else { return }
+        stopWatching()
     }
 
     private func startSession(_ pending: PendingLaunch, processes: [ProcessSnapshot], now: Date) {
@@ -175,7 +200,11 @@ final class SessionManager {
 
     private func finish(_ pending: PendingLaunch, now: Date) {
         let lifetime = now.timeIntervalSince(pending.launchDate)
-        if !hasPlayed && lifetime < 4 {
+        if pending.appearBy != nil {
+            if !hasPlayed {
+                library.notices.append("Nexus did not see \(pending.title) start, so no playtime was recorded.")
+            }
+        } else if !hasPlayed && lifetime < 4 {
             library.notices.append("\(pending.title) quit right after starting. No playtime was recorded.")
         } else if !hasPlayed && pending.engineName != nil && lifetime > 60 {
             library.notices.append("\(pending.title) closed without Nexus seeing the game itself start, so no playtime was recorded. If you did play, add the time from the game's details.")

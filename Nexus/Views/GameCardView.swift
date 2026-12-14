@@ -25,6 +25,14 @@ struct GameCardView: View {
                         }
                         .padding(10)
                     }
+                    .overlay(alignment: .topTrailing) {
+                        if entry.profile.isFavorite == true {
+                            Image(systemName: "star.fill")
+                                .foregroundStyle(.yellow)
+                                .padding(10)
+                                .shadow(radius: 4)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.cardRadius)
@@ -57,6 +65,8 @@ struct GameCardView: View {
     @ViewBuilder private var menu: some View {
         Button("Play") { model.play(entry) }
         Button("Game Details") { model.openDetail(entry.id) }
+        Button(entry.profile.isFavorite == true ? "Remove from Favorites" : "Add to Favorites") { library.toggleFavorite(entry.id) }
+        Button("Choose Artwork…") { model.show(.artwork(profileID: entry.id)) }
         Button("Edit…") { model.editor = .edit(profileID: entry.id) }
         Button("Add Profile…") { model.editor = .newProfile(gameID: entry.game.id) }
         Button("Duplicate Profile") { library.duplicate(profileID: entry.id) }

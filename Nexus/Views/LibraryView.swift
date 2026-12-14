@@ -8,6 +8,14 @@ struct LibraryView: View {
     private let spacing: CGFloat = 26
 
     var body: some View {
+        VStack(spacing: 0) {
+            filters
+            content
+        }
+        .onAppear { model.syncFocus() }
+    }
+
+    private var content: some View {
         Group {
             if model.visibleEntries.isEmpty {
                 emptyState
@@ -18,17 +26,71 @@ struct LibraryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { model.syncFocus() }
+    }
+
+    /// One line: platforms in a shared bar, and a menu for what to show.
+    private var filters: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 2) {
+                segment("All", "platform-all", selected: model.platform == nil) { model.showPlatform(nil) }
+                ForEach(model.availablePlatforms, id: \.self) { platform in
+                    segment(platform.label, "platform-\(platform.rawValue)", selected: model.platform == platform) {
+                        model.showPlatform(platform)
+                    }
+                }
+            }
+            .padding(3)
+            .background(.ultraThinMaterial, in: Capsule())
+
+            Spacer()
+            collectionMenu
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 48)
+        .padding(.top, 8)
+    }
+
+    private func segment(_ title: String, _ id: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(PillButtonStyle(prominent: selected, quiet: true))
+            .controllerFocus(id, confirm: action)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The mouse picks from the list; a controller steps through it.
+    private var collectionMenu: some View {
+        let current = library.settings.collection
+        let all = LibraryCollection.allCases
+        return Menu {
+            ForEach(all, id: \.self) { collection in
+                Toggle(collection.menuLabel, isOn: Binding(get: { current == collection },
+                                                          set: { _ in model.showCollection(collection) }))
+            }
+        } label: {
+            Label(current.menuLabel, systemImage: "line.3.horizontal.decrease")
+        }
+        .menuStyle(.button)
+        .buttonStyle(PillButtonStyle())
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .controllerFocus("collection") {
+            model.showCollection(all[((all.firstIndex(of: current) ?? 0) + 1) % all.count])
+        }
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label(model.searchText.isEmpty ? "Your library is empty" : "No matches", systemImage: "gamecontroller")
+        let filtered = model.platform != nil || library.settings.collection != .all
+        let title = !model.searchText.isEmpty ? "No matches" : filtered ? "Nothing here yet" : "Your library is empty"
+        let detail = !model.searchText.isEmpty ? "Nothing matches “\(model.searchText)”."
+            : filtered ? "No games in this view." : "Find the games on this Mac, or add one yourself."
+        return ContentUnavailableView {
+            Label(title, systemImage: "gamecontroller")
         } description: {
-            Text(model.searchText.isEmpty ? "Add a Mac app or a Ryujinx ROM." : "Nothing matches “\(model.searchText)”.")
+            Text(detail)
         } actions: {
             if model.searchText.isEmpty {
-                FocusButton("Add Game", id: "empty-add", prominent: true) { model.editor = .newGame }
+                FocusButton("Find Games", id: "empty-find", prominent: true) { model.show(.discover) }
+                FocusButton("Add Game", id: "empty-add") { model.editor = .newGame }
             }
         }
     }
@@ -48,7 +110,7 @@ struct LibraryView: View {
                     .padding(.horizontal, 48)
                     .padding(.vertical, 20)
                 }
-                .frame(height: 360)
+                .frame(height: 344)
                 .onChange(of: model.selected?.id, initial: true) { _, id in
                     guard let id else { return }
                     withAnimation(Theme.spring) { proxy.scrollTo("card-\(id)", anchor: .center) }
@@ -62,7 +124,7 @@ struct LibraryView: View {
             if let selected = model.selected {
                 SelectedInfo(entry: selected, large: false)
                     .padding(.horizontal, 48)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 10)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -127,6 +189,10 @@ private struct SelectedInfo: View {
                     model.play(entry)
                 }
                 FocusButton("Details", id: "details", symbol: "info.circle") { model.openDetail(entry.id) }
+                FocusButton(entry.profile.isFavorite == true ? "Favorited" : "Favorite", id: "favorite",
+                            symbol: entry.profile.isFavorite == true ? "star.fill" : "star") {
+                    library.toggleFavorite(entry.id)
+                }
             }
             .padding(.top, 4)
         }

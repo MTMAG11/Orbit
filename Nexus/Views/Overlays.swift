@@ -64,7 +64,7 @@ struct PreLaunchView: View {
             }
 
             HStack {
-                if model.system.isSteamRunning {
+                if model.system.isSteamRunning && entry.profile.platform != .steam {
                     FocusButton("Force-Quit Steam", id: "quit-steam") { model.confirmQuitSteam() }
                 }
                 Spacer()
@@ -96,15 +96,19 @@ struct NowPlayingView: View {
                 Text("Playing. Time is being recorded.").foregroundStyle(.secondary)
             case .waiting:
                 ProgressView()
-                Text(pending?.engineName == nil
-                     ? "Waiting for the game…"
-                     : "Press Play in the game's own window. The timer starts when the game does.")
+                Text(pending?.engineName != nil
+                     ? "Press Play in the game's own window. The timer starts when the game does."
+                     : pending?.appearBy != nil
+                     ? "Waiting for the game to start. Updates can take a while."
+                     : "Waiting for the game…")
                     .foregroundStyle(.secondary)
             case .idle:
                 ProgressView()
             }
             HStack {
-                if model.sessions.phase != .idle {
+                if model.sessions.phase == .waiting && pending?.appearBy != nil {
+                    FocusButton("Stop Waiting", id: "stop-waiting") { model.sessions.stopWaiting() }
+                } else if model.sessions.phase != .idle {
                     FocusButton("Force-Quit Game", id: "quit-game") { model.confirmQuitGame() }
                 }
                 Spacer()

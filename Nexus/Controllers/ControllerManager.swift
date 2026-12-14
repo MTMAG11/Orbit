@@ -111,7 +111,7 @@ final class ControllerManager {
         if isNintendo, let bottom = controller.extendedGamepad?.buttonA.localizedName, !bottom.hasPrefix("A") {
             (confirm, back) = (.right, .bottom)
         }
-        return [confirm: .confirm, back: .back, .left: .details, .menu: .settings]
+        return [confirm: .confirm, back: .back, .left: .details, .top: .favorite, .menu: .settings]
     }
 
     private func directionChanged(_ controller: GCController) {

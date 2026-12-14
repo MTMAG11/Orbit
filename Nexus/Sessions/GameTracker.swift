@@ -11,6 +11,28 @@ struct ProcessSnapshot: Hashable, Sendable {
 }
 
 enum ProcessTable {
+    /// The command line, used to tell Windows programs apart. Empty if it cannot be read.
+    static func arguments(pid: Int32) -> [String] {
+        var name = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else { return [] }
+
+        // Layout: argument count, executable path, padding zeros, then the arguments.
+        let count = buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+        var index = MemoryLayout<Int32>.size
+        while index < size && buffer[index] != 0 { index += 1 }
+        while index < size && buffer[index] == 0 { index += 1 }
+        var result: [String] = []
+        while index < size && result.count < count {
+            let end = buffer[index..<size].firstIndex(of: 0) ?? size
+            result.append(String(decoding: buffer[index..<end], as: UTF8.self))
+            index = end + 1
+        }
+        return result
+    }
+
     /// Every process whose details this user may read.
     static func snapshot() -> [ProcessSnapshot] {
         let estimate = proc_listallpids(nil, 0)
@@ -40,6 +62,11 @@ struct GameTracker: Sendable {
     let bundlePath: String
     let engineName: String?
     let launchDate: Date
+    /// Set for Windows programs, which all run the same executable.
+    let matchArgument: String?
+    /// The game is started by another app, so it may already have been running.
+    let startedElsewhere: Bool
+    private let arguments: @Sendable (Int32) -> [String]
     private(set) var known: [ProcessIdentity]
 
     struct Status {
@@ -48,7 +75,12 @@ struct GameTracker: Sendable {
         var game: [ProcessSnapshot]
     }
 
-    init(bundlePath: String, engineName: String?, launchDate: Date, known: [ProcessIdentity]) {
+    init(bundlePath: String, engineName: String?, launchDate: Date, known: [ProcessIdentity],
+         matchArgument: String? = nil, startedElsewhere: Bool = false,
+         arguments: @escaping @Sendable (Int32) -> [String] = { ProcessTable.arguments(pid: $0) }) {
+        self.matchArgument = matchArgument?.lowercased()
+        self.startedElsewhere = startedElsewhere
+        self.arguments = arguments
         self.bundlePath = URL(filePath: bundlePath).resolvingSymlinksInPath().path
         self.engineName = engineName
         self.launchDate = launchDate
@@ -65,11 +97,23 @@ struct GameTracker: Sendable {
             }
         }
 
+        if let matchArgument {
+            for process in processes where alive[process.pid] == nil && process.start >= launchDate.addingTimeInterval(-2) {
+                let script = ["perl", "sh", "bash"].contains(URL(filePath: process.path).lastPathComponent)
+                if !script && arguments(process.pid).contains(where: { $0.lowercased().hasSuffix(matchArgument) }) {
+                    alive[process.pid] = process
+                }
+            }
+            known = alive.values.map(\.identity).sorted { $0.pid < $1.pid }
+            return Status(anyAlive: !alive.isEmpty, game: Array(alive.values))
+        }
+
         let prefix = bundlePath + "/"
         var added = true
         while added {
             added = false
-            for process in processes where alive[process.pid] == nil && process.start >= launchDate.addingTimeInterval(-2) {
+            for process in processes where alive[process.pid] == nil
+                && (startedElsewhere || process.start >= launchDate.addingTimeInterval(-2)) {
                 if alive[process.parent] != nil || process.path.hasPrefix(prefix) {
                     alive[process.pid] = process
                     added = true
@@ -79,7 +123,10 @@ struct GameTracker: Sendable {
 
         known = alive.values.map(\.identity).sorted { $0.pid < $1.pid }
         let game = alive.values.filter { process in
-            engineName.map { URL(filePath: process.path).lastPathComponent == $0 } ?? true
+            let name = URL(filePath: process.path).lastPathComponent
+            // Crash reporters outlive the games they watch.
+            if startedElsewhere && name.lowercased().contains("crash") { return false }
+            return engineName.map { name == $0 } ?? true
         }
         return Status(anyAlive: !alive.isEmpty, game: Array(game))
     }

@@ -6,6 +6,17 @@ struct ProfileDraft {
     enum TargetKind: String, CaseIterable {
         case app = "Mac App"
         case ryujinx = "Ryujinx ROM"
+        case steam = "Steam"
+        case crossover = "CrossOver"
+
+        var platformLabel: String {
+            switch self {
+            case .app: "Mac"
+            case .ryujinx: "Ryujinx"
+            case .steam: "Steam"
+            case .crossover: "CrossOver"
+            }
+        }
     }
 
     var game: Game
@@ -14,6 +25,11 @@ struct ProfileDraft {
     var appPath = ""
     var emulatorPath = LaunchTarget.defaultRyujinxPath
     var romPath = ""
+    var steamID = ""
+    var installPath = ""
+    var bottlePath = ""
+    var programPath = ""
+    var info = GameMetadata()
 
     @MainActor
     init(request: EditorRequest, library: GameLibraryManager) {
@@ -39,6 +55,7 @@ struct ProfileDraft {
         }
         self.game = game
         self.profile = profile
+        info = game.metadata ?? GameMetadata()
         switch profile.target {
         case .appBundle(let path):
             kind = .app
@@ -47,11 +64,24 @@ struct ProfileDraft {
             kind = .ryujinx
             emulatorPath = emulator
             romPath = rom
+        case .steam(let id, let install):
+            kind = .steam
+            steamID = String(id)
+            installPath = install
+        case .crossover(let bottle, let program):
+            kind = .crossover
+            bottlePath = bottle
+            programPath = program
         }
     }
 
     var target: LaunchTarget {
-        kind == .app ? .appBundle(path: appPath) : .ryujinx(emulatorPath: emulatorPath, romPath: romPath)
+        switch kind {
+        case .app: .appBundle(path: appPath)
+        case .ryujinx: .ryujinx(emulatorPath: emulatorPath, romPath: romPath)
+        case .steam: .steam(appID: Int(steamID) ?? 0, installPath: installPath)
+        case .crossover: .crossover(bottlePath: bottlePath, executable: programPath)
+        }
     }
 
     /// What stops the draft from being saved, if anything.
@@ -62,6 +92,9 @@ struct ProfileDraft {
         if kind == .app && appPath.isEmpty { return "Choose a Mac app." }
         if kind == .ryujinx && romPath.isEmpty { return "Choose a ROM." }
         if kind == .ryujinx && emulatorPath.isEmpty { return "Choose the Ryujinx app." }
+        if kind == .steam && (Int(steamID) ?? 0) <= 0 { return "Enter the Steam app ID." }
+        if kind == .crossover && bottlePath.isEmpty { return "Choose a bottle." }
+        if kind == .crossover && programPath.isEmpty { return "Choose the Windows program." }
         if let bad = profile.environment.first(where: { !EnvVar.isValidKey($0.key) }) {
             return bad.key.isEmpty ? "Every variable needs a name." : "“\(bad.key)” is not a valid variable name."
         }
@@ -131,19 +164,52 @@ struct EditorSheet: View {
                         ForEach(ProfileDraft.TargetKind.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     .pickerStyle(.segmented)
-                    if draft.kind == .app {
+                    .onChange(of: draft.kind) { old, new in
+                        // Follows the type unless the label was typed by hand.
+                        if ["nxnative", old.platformLabel].contains(draft.profile.platformLabel) {
+                            draft.profile.platformLabel = new.platformLabel
+                        }
+                    }
+                    switch draft.kind {
+                    case .app:
                         PathField(label: "Application", path: $draft.appPath, types: [.applicationBundle])
-                    } else {
+                    case .ryujinx:
                         PathField(label: "ROM", path: $draft.romPath,
                                   types: ["nsp", "xci", "nca", "nro", "nso"].compactMap { UTType(filenameExtension: $0) })
                         PathField(label: "Ryujinx", path: $draft.emulatorPath, types: [.applicationBundle])
+                    case .steam:
+                        TextField("Steam app ID", text: $draft.steamID)
+                        PathField(label: "Install folder", path: $draft.installPath, types: [.folder], folders: true)
+                    case .crossover:
+                        let bottles = CrossOverService().bottles()
+                        if !bottles.isEmpty {
+                            Menu("Pick a bottle") {
+                                ForEach(bottles, id: \.self) { bottle in
+                                    Button(bottle.lastPathComponent) { draft.bottlePath = bottle.path }
+                                }
+                            }
+                        }
+                        PathField(label: "Bottle folder", path: $draft.bottlePath, types: [.folder], folders: true)
+                        PathField(label: "Program (.exe)", path: $draft.programPath,
+                                  types: [UTType(filenameExtension: "exe")].compactMap { $0 })
                     }
                     ForEach(draft.missingPaths, id: \.self) { path in
                         Label("Not found: \(path)", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
                 }
-                EnvironmentEditor(variables: $draft.profile.environment)
+                // Steam starts its own games, so variables cannot be passed to them.
+                if draft.kind != .steam {
+                    EnvironmentEditor(variables: $draft.profile.environment)
+                }
+                Section("Details") {
+                    TextField("Developer", text: $draft.info.developer)
+                    TextField("Publisher", text: $draft.info.publisher)
+                    TextField("Release year", text: $draft.info.releaseYear)
+                    TextField("Genre", text: $draft.info.genre)
+                    TextField("Description", text: $draft.info.summary, axis: .vertical)
+                        .lineLimit(3, reservesSpace: true)
+                }
                 Section("Artwork") {
                     if hasSiblings {
                         Picker("Applies to", selection: $artworkForAllProfiles) {
@@ -225,6 +291,7 @@ struct EditorSheet: View {
         profile.platformLabel = profile.platformLabel.trimmingCharacters(in: .whitespaces)
         var game = draft.game
         game.title = game.title.trimmingCharacters(in: .whitespaces)
+        game.metadata = draft.info.isEmpty ? nil : draft.info
         library.upsert(profile, in: game)
         model.select(profile.id)
         dismiss()
@@ -235,6 +302,7 @@ private struct PathField: View {
     let label: String
     @Binding var path: String
     let types: [UTType]
+    var folders = false
 
     var body: some View {
         HStack {
@@ -242,6 +310,8 @@ private struct PathField: View {
             Button("Choose…") {
                 let panel = NSOpenPanel()
                 panel.allowedContentTypes = types
+                panel.canChooseDirectories = folders
+                panel.canChooseFiles = !folders
                 panel.allowsMultipleSelection = false
                 if panel.runModal() == .OK, let url = panel.url {
                     path = url.path(percentEncoded: false).trimmingSuffix("/")

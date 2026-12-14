@@ -5,6 +5,9 @@ struct SettingsView: View {
     @Environment(GameLibraryManager.self) private var library
     @Environment(FocusCoordinator.self) private var focus
     @State private var backups: [BackupInfo] = []
+    @State private var apiKey = ""
+    @State private var keyStatus = ""
+    @State private var hasKey = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -13,6 +16,8 @@ struct SettingsView: View {
                     general
                     controller
                     playtime
+                    sources
+                    artwork
                     storage
                     removed
                 }
@@ -86,6 +91,64 @@ struct SettingsView: View {
         }
     }
 
+    private var sources: some View {
+        let paths = model.discoveryPaths
+        return Panel(title: "Ryujinx") {
+            Text("Data folder: \(paths.ryujinxData.path)")
+                .font(.callout.monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            HStack {
+                FocusButton("Choose Data Folder…", id: "ryujinx-data") {
+                    choose(folders: true) { path in library.updateSettings { $0.ryujinxDataPath = path } }
+                }
+                FocusButton("Choose Ryujinx App…", id: "ryujinx-app") {
+                    choose(folders: false) { path in library.updateSettings { $0.ryujinxAppPath = path } }
+                }
+                if library.settings.ryujinxDataPath != nil {
+                    FocusButton("Use Default", id: "ryujinx-default") { library.updateSettings { $0.ryujinxDataPath = nil } }
+                }
+            }
+        }
+    }
+
+    private var artwork: some View {
+        Panel(title: "Artwork and Details") {
+            toggle("autoart", "Fill in missing artwork after importing", \.autoFetchArtwork)
+            Text(hasKey ? "A SteamGridDB key is saved in your Keychain."
+                        : "Add a free SteamGridDB API key (steamgriddb.com, under Preferences) to get artwork for non-Steam games.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            HStack {
+                SecureField("SteamGridDB API key", text: $apiKey)
+                FocusButton("Save Key", id: "save-key") {
+                    let value = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else { return }
+                    keyStatus = Keychain.write(value, account: Keychain.steamGridDB) ? "Saved." : "The Keychain refused it."
+                    apiKey = ""
+                    refresh()
+                }
+                if hasKey {
+                    FocusButton("Remove Key", id: "remove-key") {
+                        Keychain.write("", account: Keychain.steamGridDB)
+                        keyStatus = "Removed."
+                        refresh()
+                    }
+                }
+            }
+            if !keyStatus.isEmpty { Text(keyStatus).font(.callout).foregroundStyle(.secondary) }
+            FocusButton("Fill In Missing Artwork Now", id: "fetch-art") { model.fetchMissingArtwork() }
+        }
+    }
+
+    private func choose(folders: Bool, _ use: (String) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = folders
+        panel.canChooseFiles = !folders
+        if !folders { panel.allowedContentTypes = [.applicationBundle] }
+        if panel.runModal() == .OK, let url = panel.url { use(url.path) }
+    }
+
     private var storage: some View {
         Panel(title: "Storage and Backups") {
             Text(library.persistence.root.path)
@@ -146,6 +209,7 @@ struct SettingsView: View {
 
     private func refresh() {
         backups = library.persistence.backups()
+        hasKey = Keychain.read(Keychain.steamGridDB) != nil
     }
 
     private func reveal(_ url: URL) {

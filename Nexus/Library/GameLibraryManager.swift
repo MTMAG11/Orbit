@@ -11,6 +11,8 @@ final class GameLibraryManager {
     /// Messages waiting to be shown to the user.
     var notices: [String] = []
 
+    @ObservationIgnored private var batching = false
+
     let persistence: PersistenceManager
     let artwork: ArtworkStore
 
@@ -37,6 +39,10 @@ final class GameLibraryManager {
         let storedSettings = persistence.load(AppSettings.self, from: .settings)
         notices += [storedGames.notice, storedLog.notice, storedSettings.notice].compactMap { $0 }
 
+        // Before anything is rewritten in the new format.
+        let upgrading = persistence.takeUpgradeFlag()
+        if upgrading { backup("upgrade") }
+
         log = storedLog.value ?? SessionLog()
         settings = storedSettings.value ?? AppSettings()
         if let value = storedGames.value {
@@ -44,6 +50,12 @@ final class GameLibraryManager {
         } else {
             games = SeedData.games()
             saveGames()
+        }
+        // Rewrite every old file now, so the upgrade happens once.
+        if upgrading {
+            saveGames()
+            persistence.save(log, to: .sessions, onError: report)
+            persistence.save(settings, to: .settings, onError: report)
         }
     }
 
@@ -59,7 +71,8 @@ final class GameLibraryManager {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return entries }
         return entries.filter { entry in
-            [entry.title, entry.game.title, entry.profile.name, entry.profile.platformLabel]
+            [entry.title, entry.game.title, entry.profile.name, entry.profile.platformLabel, entry.profile.platform.label,
+             entry.game.metadata?.developer ?? "", entry.game.metadata?.genre ?? ""]
                 .contains { $0.localizedStandardContains(needle) }
         }
     }
@@ -92,19 +105,22 @@ final class GameLibraryManager {
         backup("edit")
         var profile = profile
         if let index = games.firstIndex(where: { $0.id == game.id }) {
-            games[index].title = game.title
-            games[index].coverFile = game.coverFile
-            games[index].heroFile = game.heroFile
-            games[index].archivedAt = nil
+            var updated = game
+            updated.profiles = games[index].profiles
+            updated.sortIndex = games[index].sortIndex
+            updated.archivedAt = nil
+            games[index] = updated
             if let existing = games[index].profiles.firstIndex(where: { $0.id == profile.id }) {
                 games[index].profiles[existing] = profile
             } else {
                 profile.sortIndex = (games[index].profiles.map(\.sortIndex).max() ?? -1) + 1
+                profile.addedAt = profile.addedAt ?? .now
                 games[index].profiles.append(profile)
             }
         } else {
             var newGame = game
             newGame.sortIndex = (games.map(\.sortIndex).max() ?? -1) + 1
+            profile.addedAt = profile.addedAt ?? .now
             newGame.profiles = [profile]
             games.append(newGame)
         }
@@ -116,6 +132,7 @@ final class GameLibraryManager {
         guard let entry = entry(profileID) else { return nil }
         var copy = entry.profile
         copy.id = UUID()
+        copy.addedAt = .now
         copy.name += " Copy"
         copy.customTitle = entry.profile.customTitle.map { "\($0) Copy" }
         copy.environment = copy.environment.map { variable in
@@ -181,7 +198,82 @@ final class GameLibraryManager {
         persistence.save(settings, to: .settings, onError: report)
     }
 
+    func toggleFavorite(_ profileID: UUID) {
+        guard let (g, p) = indices(of: profileID) else { return }
+        games[g].profiles[p].isFavorite = !(games[g].profiles[p].isFavorite ?? false)
+        saveGames()
+    }
+
+    func updateGame(_ gameID: UUID, _ change: (inout Game) -> Void) {
+        guard let index = games.firstIndex(where: { $0.id == gameID }) else { return }
+        var updated = games[index]
+        change(&updated)
+        guard updated != games[index] else { return }
+        games[index] = updated
+        saveGames()
+    }
+
     // MARK: - Playtime
+
+    /// Replaces any earlier import of the same game. Time Nexus tracked itself is subtracted,
+    /// because the platform's total includes it.
+    func importPlaytime(_ source: ImportSource, profileID: UUID) {
+        let previous = log.adjustments.first { $0.source?.platform == source.platform && $0.source?.externalID == source.externalID }
+        var source = source
+        if let old = previous?.source, old.account == source.account {
+            source.totalSeconds = max(source.totalSeconds, old.totalSeconds)
+            source.lastPlayed = [source.lastPlayed, old.lastPlayed].compactMap { $0 }.max()
+        }
+        let target = entry(profileID)?.profile.target
+        let same = Set(entries.filter { $0.profile.target == target }.map(\.id)).union([profileID])
+        let tracked = log.sessions.filter { same.contains($0.profileID) }.reduce(0) { $0 + log.effectiveDuration(of: $1) }
+        let seconds = max(0, source.totalSeconds - tracked)
+
+        updateLog { log in
+            log.adjustments.removeAll { $0.source?.platform == source.platform && $0.source?.externalID == source.externalID }
+            guard source.totalSeconds > 0 || source.lastPlayed != nil else { return }
+            log.adjustments.append(TimeAdjustment(
+                id: previous?.id ?? UUID(), profileID: profileID, seconds: seconds, date: previous?.date ?? .now,
+                note: "Imported from \(source.platform.label)", kind: .imported, source: source))
+        }
+    }
+
+    /// One backup for a group of changes.
+    func batch(_ reason: String, _ changes: () -> Void) {
+        backup(reason)
+        batching = true
+        defer { batching = false }
+        changes()
+    }
+
+    /// Keeps stored install folders in step with Steam, so installing or removing a game shows.
+    func updateSteamInstalls(_ folders: [Int: String]) {
+        var changed = false
+        for g in games.indices {
+            for p in games[g].profiles.indices {
+                guard case .steam(let id, let old) = games[g].profiles[p].target else { continue }
+                let new = folders[id] ?? ""
+                if new != old {
+                    games[g].profiles[p].target = .steam(appID: id, installPath: new)
+                    changed = true
+                }
+            }
+        }
+        if changed { saveGames() }
+    }
+
+    /// Updates imported totals from what Steam and Ryujinx record now.
+    func refreshImportedPlaytime(_ current: [ImportSource]) {
+        for source in current {
+            let existing = log.adjustments.first {
+                $0.source?.platform == source.platform && $0.source?.externalID == source.externalID && $0.source?.account == source.account
+            }
+            guard let existing, let old = existing.source,
+                  source.totalSeconds > old.totalSeconds || (source.lastPlayed ?? .distantPast) > (old.lastPlayed ?? .distantPast)
+            else { continue }
+            importPlaytime(source, profileID: existing.profileID)
+        }
+    }
 
     func updateLog(_ change: (inout SessionLog) -> Void) {
         var updated = log
@@ -239,6 +331,7 @@ final class GameLibraryManager {
     }
 
     private func backup(_ reason: String) {
+        guard !batching else { return }
         do {
             try persistence.backup(reason: reason)
         } catch {
