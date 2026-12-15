@@ -1,28 +1,30 @@
-# Nexus
+# Orbit
 
 A Mac game library, launcher and playtime tracker for Steam, Epic Games, GOG, Battle.net, Gaijin, Ryujinx, `nxnative` ports, Mac games and CrossOver.
 
 ## Install
 
+Orbit was called Nexus in version 1.3. It copies your library over the first time it opens.
+
 Needs macOS 15 or later, on Apple silicon or Intel.
 
 1. Download the zip from this repository's **Releases** page and open it.
-2. Drag **Nexus** to Applications and open it. macOS will block it, because it is not registered with Apple.
+2. Drag **Orbit** to Applications and open it. macOS will block it, because it is not registered with Apple.
 3. Open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. This is needed once.
-4. Nexus shows what it found on your Mac. Switch off any source you don't want and press **Add to Library**.
+4. Orbit shows what it found on your Mac. Switch off any source you don't want and press **Add to Library**.
 
 ## How to use it
 
 After setup, **Find Games** adds anything new. Nothing is added on its own.
 
-1. Open **Nexus** from Applications (or Spotlight: ⌘Space, type "Nexus").
+1. Open **Orbit** from Applications (or Spotlight: ⌘Space, type "Orbit").
 2. Pick a game and press **Play**. A small check screen shows your controller and Steam; press **Play** again.
-3. Some `nxnative` ports open their own settings window first. Press Play **there**. Nexus starts the timer when the game itself starts.
+3. Some `nxnative` ports open their own settings window first. Press Play **there**. Orbit starts the timer when the game itself starts.
 4. Quit the game as usual. The time is saved.
 
 ### Where games are found
 
-| Source | What Nexus reads |
+| Source | What Orbit reads |
 |---|---|
 | Steam | The Steam app's library, playtime and artwork |
 | Epic Games | The Epic launcher's list of installed games |
@@ -36,11 +38,11 @@ Ubisoft Connect and Xbox have no Mac app; their Windows versions can be run in C
 
 ### Automatic tracking
 
-While Nexus is running, a library game is timed however you start it: from Nexus, the Dock, Finder or Steam. You can close the window; Nexus keeps running. Turn on **Settings → Playtime → Open Nexus at login** so you never have to think about it.
+While Orbit is running, a library game is timed however you start it: from Orbit, the Dock, Finder or Steam. You can close the window; Orbit keeps running. Turn on **Settings → Playtime → Open Orbit at login** so you never have to think about it.
 
 Time is not counted while another app is in front, while the screen is locked, or after 5 minutes with no key, mouse or controller input (the whole quiet stretch is removed). A short pause with the game in front still counts. All three can be changed in Settings.
 
-Games started in Ryujinx's own window can't be told apart while running; their time arrives from Ryujinx afterwards. Nothing can be recorded while Nexus is quit.
+Games started in Ryujinx's own window can't be told apart while running; their time arrives from Ryujinx afterwards. Nothing can be recorded while Orbit is quit.
 
 ### Controls
 
@@ -69,27 +71,27 @@ A game can be in any number of collections. Platform filters, search and sorting
 
 ### Common things
 
-- **Find installed games:** **Find Games** (⇧⌘F). Imports playtime from Ryujinx and Steam too. Steam games come from the Steam app's own files on this Mac, so there is nothing to sign in to in Nexus; unplayed ones are listed unticked. Missing a Mac game? **Show Other Apps** lists the rest, unticked, or use **Add Folder…**.
+- **Find installed games:** **Find Games** (⇧⌘F). Imports playtime from Ryujinx and Steam too. Steam games come from the Steam app's own files on this Mac, so there is nothing to sign in to in Orbit; unplayed ones are listed unticked. Missing a Mac game? **Show Other Apps** lists the rest, unticked, or use **Add Folder…**.
 - **Add a game by hand:** **Add Game** (⌘N). Mac app, Ryujinx ROM, Steam app or CrossOver program. Needs keyboard and mouse.
 - **Add a mod:** open the game's details, **Add Profile…**, then add its environment variables.
 - **Cover art:** fetched automatically, from Steam for Steam games and Nintendo's site for Switch games. Change it with **Artwork…**. A SteamGridDB key in Settings adds more choices.
 - **Fill the screen:** double-click empty space at the top.
-- **Back up a save:** game details → **Saves**. Close the game first. **Restore…** backs up the current save before replacing it, and a restore cut short is undone the next time Nexus opens.
+- **Back up a save:** game details → **Saves**. Close the game first. **Restore…** backs up the current save before replacing it, and a restore cut short is undone the next time Orbit opens.
 - **CrossOver game not timed:** **Edit…** and enter the name of the game's own `.exe` under "Game process".
-- **Hours from before Nexus:** game details → **Add Past Playtime…**.
+- **Hours from before Orbit:** game details → **Add Past Playtime…**.
 - **Fix a wrong session:** game details → **Correct** next to it.
 - **Undo a removal or restore a backup:** Settings.
 
 ## Data
 
-Everything is in `~/Library/Application Support/Nexus/`, including save backups in `SaveBackups/`. To keep it somewhere else, put that folder's path in a file there named `location.txt`. The SteamGridDB key is kept in the Keychain.
+Everything is in `~/Library/Application Support/Orbit/`, including save backups in `SaveBackups/`. To keep it somewhere else, put that folder's path in a file there named `location.txt`. The SteamGridDB key is kept in the Keychain.
 
-Nexus goes online only for artwork and game details: the Steam store and image server, Nintendo's site search (sends the game's title), and SteamGridDB (with your key). Turn off automatic filling in Settings.
+Orbit goes online only for artwork and game details: the Steam store and image server, Nintendo's site search (sends the game's title), and SteamGridDB (with your key). Turn off automatic filling in Settings.
 
 ## Known limitations
 
 - Away time cannot detect a pause while you are still using the game's menus or sitting within the idle limit.
-- Tracking outside Nexus has not been tried with a real game or controller.
+- Tracking outside Orbit has not been tried with a real game or controller.
 - CrossOver support has not been tried on a real CrossOver installation.
 - Epic, Battle.net and Gaijin support is built from how those launchers store games, and has not been tried with a real installed game.
 - Save restore has been tested with made-up saves, including failures, not by loading a restored save in a game.
@@ -100,10 +102,10 @@ More in the [design notes](docs/ARCHITECTURE.md#limitations).
 
 ## Build
 
-Open `Nexus.xcodeproj` in Xcode and press Run, or:
+Open `Orbit.xcodeproj` in Xcode and press Run, or:
 
 ```bash
-xcodebuild -project Nexus.xcodeproj -scheme Nexus -derivedDataPath build test
+xcodebuild -project Orbit.xcodeproj -scheme Orbit -derivedDataPath build test
 ```
 
 No team or special permissions are needed. The app is not sandboxed. Deployment target: macOS 15. Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

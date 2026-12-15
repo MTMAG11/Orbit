@@ -1,11 +1,11 @@
-# Nexus: design notes
+# Orbit: design notes
 
 A native macOS launcher and playtime tracker. SwiftUI and AppKit, no third-party dependencies, macOS 15 or later.
 
 ## Structure
 
 ```
-Nexus/
+Orbit/
   App/          Entry point and app state (navigation, selection, input)
   Models/       Games, launch profiles, sessions, settings
   Persistence/  JSON storage, backups, artwork
@@ -18,12 +18,12 @@ Nexus/
   Controllers/  Controller input, focus navigation, connection type
   System/       Bluetooth audio and Steam
   Views/        Interface
-NexusTests/
+OrbitTests/
 ```
 
 ## Data
 
-Stored in `~/Library/Application Support/Nexus/`, or the folder named in `location.txt` there. Each JSON file is wrapped as `{ "schemaVersion": 3, "data": ... }`. A new library starts empty.
+Stored in `~/Library/Application Support/Orbit/`, or the folder named in `location.txt` there. Each JSON file is wrapped as `{ "schemaVersion": 3, "data": ... }`. A new library starts empty.
 
 - Writes are atomic, happen on every change, and run on one serial queue.
 - Backups are made before changes (20 kept) and once a day (14 kept).
@@ -45,7 +45,7 @@ The sidebar choice and sort order are settings. The 1.1 "show" setting is read o
 
 Both Mac apps and Ryujinx ROMs are opened with `NSWorkspace.openApplication` as a new instance. Compared with running `open -W`, this returns the process ID.
 
-A launched app inherits the caller's environment, so Nexus removes `DM_*` and profile-defined variables from its own environment first, then passes only the chosen profile's enabled variables. Values are never passed through a shell.
+A launched app inherits the caller's environment, so Orbit removes `DM_*` and profile-defined variables from its own environment first, then passes only the chosen profile's enabled variables. Values are never passed through a shell.
 
 ## Discovery and import
 
@@ -53,9 +53,9 @@ Scans only read. Entries are matched by app path plus mod folders, Switch title 
 
 Mac apps in `/Applications`, `~/Applications` and chosen folders (three levels) are offered when their category is a game or their bundle shows a game engine (Unity, Unreal, Godot, LÖVE, GameMaker, FNA, MonoGame) or the Steam library. An option lists all other non-Apple apps too. Mac apps are never ticked in advance.
 
-Imported totals are time adjustments tagged with their source and account, never sessions. There is one per platform game, and a new import replaces it. Totals are refreshed when Nexus becomes active.
+Imported totals are time adjustments tagged with their source and account, never sessions. There is one per platform game, and a new import replaces it. Totals are refreshed when Orbit becomes active.
 
-Steam and Ryujinx also count the time Nexus tracked, so it is subtracted. Sessions are matched by platform game (Steam app ID, or title ID with updates and add-ons folded into the base game), recorded on each new session, so other ROM paths, other profiles and removed profiles count once. Sessions under another Steam account are not subtracted. Corrections made in Nexus are not subtracted either, so they survive a refresh.
+Steam and Ryujinx also count the time Orbit tracked, so it is subtracted. Sessions are matched by platform game (Steam app ID, or title ID with updates and add-ons folded into the base game), recorded on each new session, so other ROM paths, other profiles and removed profiles count once. Sessions under another Steam account are not subtracted. Corrections made in Orbit are not subtracted either, so they survive a refresh.
 
 Ryujinx metadata is read from `timespan_played`, `time_played` or `TimePlayed` and `last_played_utc` or `last_played`, in any case, as numbers, text or time spans. Unusable values count as nothing.
 
@@ -65,7 +65,7 @@ Epic games come from the launcher's `Manifests/*.item` files and are opened with
 
 ## Steam and CrossOver
 
-Steam games are opened with `steam://run/<id>` without bringing Steam forward, starting it silently if it is closed. Games not installed are listed from the account's playtime and from the artwork Steam caches for its library. Only processes running from the game's install folder count. Nexus waits up to five minutes for one, and allows ten seconds for a launcher to hand over.
+Steam games are opened with `steam://run/<id>` without bringing Steam forward, starting it silently if it is closed. Games not installed are listed from the account's playtime and from the artwork Steam caches for its library. Only processes running from the game's install folder count. Orbit waits up to five minutes for one, and allows ten seconds for a launcher to hand over.
 
 CrossOver programs are started with its `wine` tool. The process timed is the one whose first `.exe` argument is the game, or the name set on the profile. Wine's own processes and wrappers that only mention the game do not count. Installers, uninstallers and helpers are left out of discovery, and launchers are marked.
 
@@ -128,10 +128,10 @@ SwiftUI focus does not follow game controllers on macOS, so controller and keybo
 - A save restore is not protected against a game started during the final renames.
 - A collection editor needs a keyboard to type a custom name.
 - Sessions recorded before 1.2 are matched through the profile they belong to.
-- Nothing is tracked while Nexus is quit, and only one game at a time.
+- Nothing is tracked while Orbit is quit, and only one game at a time.
 - Ryujinx games started from its own window are counted from Ryujinx's total, including pauses.
 - Controller input while another app is in front has not been verified with a controller.
-- If Nexus is closed when a game ends, the session can be up to 30 seconds short.
+- If Orbit is closed when a game ends, the session can be up to 30 seconds short.
 - With two identical controllers, the connection type may not be shown.
 - Mods share the game's save folder. `nxnative` user slots separate them only if a different user is chosen.
 - No App Sandbox: a sandboxed app cannot pass arguments or variables to other apps.

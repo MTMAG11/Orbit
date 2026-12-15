@@ -1,4 +1,4 @@
-# Nexus 1.2 plan
+# Orbit 1.2 plan
 
 Reliability fixes, custom collections and sorting. Work happens on `v1.2-development`; `main` stays at 1.1.1.
 

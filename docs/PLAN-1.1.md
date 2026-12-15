@@ -1,4 +1,4 @@
-# Nexus 1.1 plan
+# Orbit 1.1 plan
 
 ## Existing architecture (1.0)
 
@@ -18,8 +18,8 @@ Models, PersistenceManager, GameLibraryManager, LaunchService, GameTracker, Sess
 ## Compatibility
 
 - New data fields are optional, so 1.0 files load unchanged. Files move to schema 2, after a backup that is never pruned. 1.0 opens schema 2 read-only.
-- Steam and Ryujinx totals include time Nexus tracked itself, so tracked time is subtracted on import.
-- Steam games are not child processes of Nexus. They are found by their install folder, and waiting is allowed before anything appears.
+- Steam and Ryujinx totals include time Orbit tracked itself, so tracked time is subtracted on import.
+- Steam games are not child processes of Orbit. They are found by their install folder, and waiting is allowed before anything appears.
 - L/R now switch platforms on the library screen and tabs elsewhere.
 
 ## Order
