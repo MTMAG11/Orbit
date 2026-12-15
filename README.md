@@ -1,10 +1,12 @@
+<img src="docs/icon.png" width="96" alt="Orbit icon">
+
 # Orbit
 
 A Mac game library, launcher and playtime tracker for Steam, Epic Games, GOG, Battle.net, Gaijin, Ryujinx, `nxnative` ports, Mac games and CrossOver.
 
 ## Install
 
-Orbit was called Nexus in version 1.3. It copies your library over the first time it opens.
+Orbit was called Nexus in version 1.3. I renamed it because I'm using the name Nexus for another project. It copies your library over the first time it opens.
 
 Needs macOS 15 or later, on Apple silicon or Intel.
 
