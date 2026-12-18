@@ -370,6 +370,8 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     private enum LegacyKeys: String, CodingKey { case collection }
 
+    private enum FormerKeys: String, CodingKey { case trackOutsideNexus }
+
     /// Missing keys take their defaults, so later versions can add settings.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -384,7 +386,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         excludeSleep = read(.excludeSleep, excludeSleep)
         excludeBackground = read(.excludeBackground, excludeBackground)
         idleMinutes = read(.idleMinutes, idleMinutes)
-        trackOutsideOrbit = read(.trackOutsideOrbit, trackOutsideOrbit)
+        // The setting was saved as "trackOutsideNexus" before the rename.
+        let former = try? decoder.container(keyedBy: FormerKeys.self)
+        trackOutsideOrbit = read(.trackOutsideOrbit, (try? former?.decodeIfPresent(Bool.self, forKey: .trackOutsideNexus)) ?? trackOutsideOrbit)
         ignoredImports = read(.ignoredImports, ignoredImports)
         minimumSessionSeconds = read(.minimumSessionSeconds, minimumSessionSeconds)
         stickThreshold = read(.stickThreshold, stickThreshold)

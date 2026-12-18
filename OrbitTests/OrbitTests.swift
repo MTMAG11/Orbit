@@ -297,6 +297,8 @@ final class LibraryTests: XCTestCase {
     }
 
     func testOlderSettingsFileStillLoads() throws {
+        let renamed = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"trackOutsideNexus":false}"#.utf8))
+        XCTAssertFalse(renamed.trackOutsideOrbit, "A setting saved under the old name is kept")
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"layout":"grid"}"#.utf8))
         XCTAssertEqual(settings.layout, .grid)
         XCTAssertEqual(settings.minimumSessionSeconds, 10)
